@@ -12,6 +12,6 @@ Dependencies:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/divine-benevolence/halflight/releases/download/v0.1.0/Halflight-windows.exe
-    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerSha256: 6D3B98D8900DC35B85E64A0D92214A447BDC97D2A6D8C388273C7378BF441DCF
 ManifestType: installer
 ManifestVersion: 1.9.0

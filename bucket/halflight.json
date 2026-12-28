@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/divine-benevolence/halflight/releases/download/v0.1.0/Halflight-windows-portable.zip",
-            "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+            "hash": "b8843487ac3484e6953e146b1e5089f43329326d3cc6e5869cd285aafc44d671"
         }
     },
     "pre_uninstall": "Stop-Process -Name halflight -ErrorAction SilentlyContinue",
