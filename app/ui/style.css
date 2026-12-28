@@ -1,0 +1,182 @@
+:root {
+  color-scheme: light dark;
+  --surface: #f6f7f8;
+  --well: #e3e6ea;
+  --edge: #0000001f;
+  --ink: #1b1e23;
+  --ink-2: #5a616c;
+  --hover: #0000000d;
+  --thumb: #ffffff;
+  --thumb-edge: #00000059;
+  --line: #b86a10;
+  --on: #b86a10;
+  /* A lamp being turned up: ember, amber, daylight. */
+  --lamp: linear-gradient(90deg, #7a3d12, #c8711d 35%, #efa132 70%, #f8c65c);
+  font: 13px/1.35 system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1d2025;
+    --well: #2e333b;
+    --edge: #ffffff1f;
+    --ink: #eceef1;
+    --ink-2: #a2a9b4;
+    --hover: #ffffff12;
+    --thumb: #ffffff;
+    --thumb-edge: #00000080;
+    --line: #e79a35;
+    --on: #c8761c;
+    --lamp: linear-gradient(90deg, #4a2409, #a8570f 30%, #ee9d2e 68%, #ffe7ae);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html, body { background: var(--surface); }
+html { overflow: hidden auto; scrollbar-width: none; }
+body { color: var(--ink); user-select: none; -webkit-user-select: none; cursor: default; }
+
+/* The Mac window is see-through; the page draws its shape. */
+[data-os="macos"], [data-os="macos"] body { background: transparent; }
+[data-os="macos"] #panel { background: var(--surface); border-radius: 12px; box-shadow: inset 0 0 0 0.5px var(--edge); }
+
+#panel { width: 340px; padding: 14px 16px 10px; }
+section + section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--edge); }
+
+.title { display: block; }
+.sub, .note { color: var(--ink-2); font-size: 12px; }
+.sub { display: block; }
+.sub:empty { display: none; }
+.note { margin-top: 6px; text-wrap: pretty; }
+
+/* ---- sliders ---- */
+
+.slider { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.slider .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slider output { font-variant-numeric: tabular-nums; font-weight: 600; padding-left: 12px; }
+.slider input { grid-column: 1 / -1; }
+
+.display + .display { margin-top: 14px; }
+#displays .slider .name { font-size: 14px; }
+#displays .slider output { font-size: 14px; }
+.display.all { padding-bottom: 14px; border-bottom: 1px solid var(--edge); }
+.display.waiting input { animation: wait 1.4s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.45; } }
+
+input[type="range"] {
+  --fill: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 26px;
+  margin-top: 6px;
+  border-radius: 7px;
+  /* The lamp spans the whole track and the well covers the rest, so the
+     colour at the handle always means the same brightness. */
+  background:
+    linear-gradient(var(--well), var(--well)) no-repeat right / calc(100% - var(--fill)) 100%,
+    var(--lamp);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+#settings input[type="range"] { height: 18px; border-radius: 6px; }
+input[type="range"]::-webkit-slider-runnable-track { height: 100%; }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--thumb);
+  box-shadow: 0 0 0 1px var(--thumb-edge);
+}
+
+/* ---- switches, buttons, fields ---- */
+
+.row, .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 28px; }
+
+input[role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--well) radial-gradient(circle at center, var(--thumb) 0 7px, transparent 7.5px) no-repeat -8px 0;
+  box-shadow: inset 0 0 0 1px var(--thumb-edge);
+  transition: background-position 0.14s, background-color 0.14s;
+}
+input[role="switch"]:checked { background-color: var(--on); background-position: 8px 0; box-shadow: none; }
+
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 5px 8px; }
+button:hover { background: var(--hover); }
+button:active { background: var(--well); }
+:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+
+footer { display: flex; justify-content: space-between; margin: 12px -8px 0; color: var(--ink-2); }
+
+.place input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  -webkit-appearance: none;
+}
+.place input::-webkit-search-cancel-button { display: none; }
+.place ::placeholder { color: var(--ink-2); opacity: 1; }
+.place ul { list-style: none; padding: 0; }
+.place li button { width: 100%; text-align: left; margin-top: 4px; }
+.place li span { color: var(--ink-2); }
+
+/* ---- the day ---- */
+
+#day { position: relative; margin-top: 10px; }
+#graph { display: block; width: 100%; height: 56px; overflow: visible; border-radius: 4px; }
+#graph .area { fill: var(--line); opacity: 0.14; }
+#graph .curve { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#graph .cursor { stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#now-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: var(--line);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+#readout {
+  position: absolute;
+  top: -26px;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  pointer-events: none;
+}
+#readout b { color: var(--ink); }
+figcaption { position: relative; height: 18px; margin-top: 4px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+figcaption span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+
+/* ---- settings ---- */
+
+#settings header { display: flex; align-items: center; gap: 4px; margin: -4px 0 12px -8px; }
+#settings h1 { font-size: 14px; font-weight: 600; }
+#settings h2 { font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+#settings section > * + * { margin-top: 10px; }
+#back { display: grid; padding: 6px; }
+#back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#change-place, #reset-trims { background: var(--well); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
