@@ -55,12 +55,22 @@ pub enum Kind {
     External,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Bounds {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// A display that is connected right now.
 pub struct Found {
     /// Identifies the same physical display across reconnects and restarts.
     pub key: String,
     pub name: String,
     pub kind: Kind,
+    /// Place on the desktop, in whatever unit the system uses.
+    pub bounds: Option<Bounds>,
     /// How brightness is controlled, for diagnostics ("DDC/CI", "WMI", ...).
     pub method: &'static str,
     /// `Err` carries the reason there is no hardware control.
@@ -113,6 +123,7 @@ mod tests {
             key: "DEL-1".into(),
             name: String::new(),
             kind: Kind::External,
+            bounds: None,
             method: "",
             panel: Err(String::new()),
         };

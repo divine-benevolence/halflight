@@ -10,7 +10,7 @@ use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::string::{CFString, CFStringRef};
 use halflight_core::ddc;
 use halflight_core::edid::{display_key, vendor_letters};
-use halflight_core::panel::{Backend, Found, Kind, Panel, PanelError, Raw, Result};
+use halflight_core::panel::{Backend, Bounds, Found, Kind, Panel, PanelError, Raw, Result};
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::OnceLock;
 use std::thread::sleep;
@@ -19,9 +19,19 @@ use std::time::Duration;
 type DisplayId = u32;
 type IoObject = u32;
 
+/// CGRect: origin, then size.
+#[repr(C)]
+struct CgRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGGetOnlineDisplayList(max: u32, ids: *mut DisplayId, count: *mut u32) -> i32;
+    fn CGDisplayBounds(id: DisplayId) -> CgRect;
     fn CGDisplayIsBuiltin(id: DisplayId) -> u32;
     fn CGDisplayVendorNumber(id: DisplayId) -> u32;
     fn CGDisplayModelNumber(id: DisplayId) -> u32;
@@ -174,6 +184,7 @@ impl Backend for Native {
             .map(|s| {
                 let (vendor, model, serial) =
                     unsafe { (CGDisplayVendorNumber(s.id), CGDisplayModelNumber(s.id), CGDisplaySerialNumber(s.id)) };
+                let r = unsafe { CGDisplayBounds(s.id) };
                 let (method, panel) = control(&s, externals, &links);
                 Found {
                     key: display_key(&vendor_letters(vendor as u16), model as u16, serial, s.serial_text.as_deref()),
@@ -183,6 +194,7 @@ impl Backend for Native {
                         s.name.unwrap_or_else(|| "Display".into())
                     },
                     kind: if s.built_in { Kind::BuiltIn } else { Kind::External },
+                    bounds: Some(Bounds { x: r.x, y: r.y, w: r.w, h: r.h }),
                     method,
                     panel,
                 }

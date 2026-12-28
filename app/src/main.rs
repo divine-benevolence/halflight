@@ -16,7 +16,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 
-const WIDTH: f64 = 340.0;
+const WIDTH: f64 = 380.0;
 
 /// Where the panel belongs and when it was last dismissed.
 #[derive(Default)]
@@ -124,10 +124,13 @@ fn present(app: &AppHandle) {
     }
     let _ = window.show();
     let _ = window.set_focus();
+    // The scene only draws while someone can see it.
+    let _ = window.emit("visible", true);
 }
 
 fn dismiss(window: &WebviewWindow, panel: &Panel) {
     let _ = window.hide();
+    let _ = window.emit("visible", false);
     *panel.hidden_at.lock().unwrap() = Some(Instant::now());
 }
 
@@ -147,7 +150,7 @@ fn toggle(app: &AppHandle) {
 fn build_panel(app: &AppHandle, simulated: bool) -> tauri::Result<()> {
     let builder = WebviewWindowBuilder::new(app, "panel", WebviewUrl::default())
         .title("Halflight")
-        .inner_size(WIDTH, 220.0)
+        .inner_size(WIDTH, 460.0)
         .decorations(false)
         .resizable(false)
         .skip_taskbar(true)
@@ -159,6 +162,8 @@ fn build_panel(app: &AppHandle, simulated: bool) -> tauri::Result<()> {
     // Windows 11 rounds the corners itself; on a Mac the page draws them.
     #[cfg(target_os = "macos")]
     let builder = builder.transparent(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.background_color(tauri::window::Color(6, 8, 12, 255));
     let window = builder.build()?;
 
     let w = window.clone();

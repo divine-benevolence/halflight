@@ -1,6 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20242C"/><stop offset="1" stop-color="#3A2A1C"/></linearGradient>
-<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE3A3"/><stop offset="1" stop-color="#EE8F2A"/></linearGradient></defs>
-<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#g)"/>
-<path d="M340 628a172 172 0 0 1 344 0z" fill="url(#s)"/><path d="M751.88 533.02L831.84 501.37" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/><path d="M657.02 414.61L705.36 343.48" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/><path d="M512.00 370.00L512.00 284.00" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/><path d="M366.98 414.61L318.64 343.48" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/><path d="M272.12 533.02L192.16 501.37" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/>
-<path d="M236 730h552" stroke="#F6B24A" stroke-width="46" stroke-linecap="round"/></svg>
+<clipPath id="r"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+<g clip-path="url(#r)">
+<path fill="#6b4833" d="M100 100h824v824H100z"/><path fill="#8a6246" d="M100 100h824v44H100z"/>
+<path fill="#f0b04c" d="M196 196h632v632H196z"/>
+<ellipse cx="640" cy="560" rx="226" ry="238" fill="#fbd680"/>
+<path fill="#f0b04c" d="M828 196h96v632h-96zM196 780h632v48H196z" opacity="0"/>
+<g fill="#6b3a24"><ellipse cx="402" cy="744" rx="92" ry="96"/><ellipse cx="368" cy="622" rx="62" ry="58"/>
+<path d="m312 612 6-94 58 48zM364 566l62-44 4 96z"/></g>
+<path d="M476 812c84 14 116-24 100-104" fill="none" stroke="#6b3a24" stroke-width="32" stroke-linecap="round"/>
+<path fill="#ece0c0" d="M196 196h632v274H196z"/>
+<path stroke="#d3c49f" stroke-width="11" d="M196 262h632M196 330h632M196 398h632"/>
+<path fill="#7a5238" d="M196 456h632v32H196z"/><path fill="#6b4833" d="M828 196h96v632h-96zM100 828h824v96H100z"/>
+<path fill="#8a6246" d="M100 828h824v36H100z"/>
+<path stroke="#3a2a20" stroke-width="10" d="M512 488v52"/><circle cx="512" cy="566" r="27" fill="#fffaea"/>
+</g></svg>

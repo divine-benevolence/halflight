@@ -1,34 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-style="painted">
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <title>Halflight</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="painted.css">
+<link rel="stylesheet" href="plain.css">
 <script src="app.js" type="module"></script>
 </head>
 <body>
 <main id="panel">
   <div id="home">
-    <section id="displays" aria-label="Displays"></section>
-
-    <section id="auto" aria-label="Automatic brightness">
-      <label class="switch-row">
-        <span>
-          <span class="title">Follow daylight</span>
-          <span class="sub" id="auto-sub"></span>
-        </span>
-        <input type="checkbox" role="switch" id="auto-on">
-      </label>
-      <div id="auto-place"></div>
-      <figure id="day" hidden>
-        <svg id="graph" role="img" preserveAspectRatio="none" tabindex="0"></svg>
-        <div id="now-dot"></div>
-        <output id="readout" hidden></output>
-        <figcaption><span id="sunrise"></span><span id="sunset"></span></figcaption>
-      </figure>
-    </section>
-
+    <canvas id="picture" aria-hidden="true"></canvas>
+    <div id="sky" role="slider" tabindex="0" aria-label="Preview the day" aria-valuemin="0" aria-valuemax="96"></div>
+    <header>
+      <div id="where"><strong></strong><span></span></div>
+      <input type="checkbox" role="switch" id="auto-on" aria-label="Follow the sky">
+    </header>
+    <div id="auto-place"></div>
+    <div id="panes"></div>
+    <p id="caption" role="status"></p>
+    <div id="all" role="slider" tabindex="0" aria-label="All displays" aria-valuemin="0" aria-valuemax="100"></div>
     <footer>
       <button id="open-settings">Settings</button>
       <button id="rescan">Look for displays</button>
@@ -42,58 +35,56 @@
       </button>
       <h1>Settings</h1>
     </header>
-
-    <section>
-      <h2>Follow daylight</h2>
-      <div class="row">
-        <span class="title">Location</span>
-        <button id="change-place"></button>
-      </div>
-      <div id="settings-place"></div>
-      <label class="switch-row">
-        <span>
-          <span class="title">Use the weather</span>
-          <span class="sub">Dimmer under clouds. By Open&#8209;Meteo</span>
-        </span>
-        <input type="checkbox" role="switch" id="use-weather">
-      </label>
-      <label class="slider"><span class="name">At midday</span><output></output>
-        <input type="range" id="day-level" min="0" max="100"></label>
-      <label class="slider"><span class="name">At night</span><output></output>
-        <input type="range" id="night-level" min="0" max="100"></label>
-      <div class="row">
-        <span>
-          <span class="title">Per-display adjustments</span>
-          <span class="sub">Learned when you move a slider</span>
-        </span>
-        <button id="reset-trims">Reset</button>
-      </div>
-    </section>
-
-    <section>
-      <h2>General</h2>
-      <label class="switch-row">
-        <span>
-          <span class="title">Restore brightness</span>
-          <span class="sub">When a display is connected again</span>
-        </span>
-        <input type="checkbox" role="switch" id="restore">
-      </label>
-      <label class="switch-row">
-        <span class="title">Open at login</span>
-        <input type="checkbox" role="switch" id="login">
-      </label>
-    </section>
-
+    <fieldset id="styles">
+      <legend>Style</legend>
+      <label><input type="radio" name="style" value="painted">
+        <svg viewBox="0 0 96 56" aria-hidden="true">
+          <path fill="#6aa9cd" d="M0 0h96v56H0z"/><path fill="#fff8e6" d="M46 34c-3-9 6-14 11-11 3-9 17-9 20 0 9-3 15 5 12 11z"/>
+          <path fill="#7da653" d="M0 38q30-8 96-2v20H0z"/><path fill="#efe2c4" d="M18 27h32v18H18z"/><path fill="#557687" d="m22 16h24l8 11H14z"/>
+          <path fill="#f0b458" d="M23 32h9v8h-9zm13 0h9v8h-9z"/>
+        </svg>Painted</label>
+      <label><input type="radio" name="style" value="plain">
+        <svg viewBox="0 0 96 56" aria-hidden="true">
+          <path fill="#111" d="M0 0h96v56H0z"/><path fill="#ffd60a" d="M0 0h60v18H0zm0 19h38v18H0zm0 19h82v18H0z"/>
+        </svg>Plain</label>
+    </fieldset>
+    <hr>
+    <div class="row">
+      <span>City</span>
+      <button id="change-place" class="quiet"></button>
+    </div>
+    <div id="settings-place"></div>
+    <label class="row">
+      <span>Use the weather<small>Dimmer under clouds. By Open&#8209;Meteo</small></span>
+      <input type="checkbox" role="switch" id="use-weather">
+    </label>
+    <label class="range"><span>At midday</span><output></output>
+      <input type="range" id="day-level" min="0" max="100"></label>
+    <label class="range"><span>At night</span><output></output>
+      <input type="range" id="night-level" min="0" max="100"></label>
+    <div class="row">
+      <span>Per-display adjustments<small>Learned when you change one display</small></span>
+      <button id="reset-trims" class="quiet">Reset</button>
+    </div>
+    <hr>
+    <label class="row">
+      <span>Restore brightness<small>When a display is connected again</small></span>
+      <input type="checkbox" role="switch" id="restore">
+    </label>
+    <label class="row">
+      <span>Open at login</span>
+      <input type="checkbox" role="switch" id="login">
+    </label>
     <footer><button id="quit">Quit Halflight</button></footer>
   </div>
 </main>
 
-<template id="display-template">
-  <div class="display">
-    <label class="slider"><span class="name"></span><output></output>
-      <input type="range" min="0" max="100"></label>
-    <p class="note" hidden></p>
+<!-- Two copies of the words: the plain style shows one on the light part of a
+     row and the other on the dark part. -->
+<template id="pane-template">
+  <div class="pane" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
+    <div class="face over" aria-hidden="true"><b></b><span class="name"></span></div>
+    <div class="face under" aria-hidden="true"><b></b><span class="name"></span></div>
   </div>
 </template>
 
@@ -101,7 +92,7 @@
   <form class="place">
     <input type="search" placeholder="Your city" aria-label="City" autocomplete="off" spellcheck="false">
     <ul></ul>
-    <p class="note" role="status" hidden></p>
+    <p role="status" hidden></p>
   </form>
 </template>
 </body>

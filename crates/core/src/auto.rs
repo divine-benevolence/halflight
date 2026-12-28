@@ -83,11 +83,22 @@ pub fn apply_trim(auto: u8, trim: f64) -> u8 {
     v.round() as u8
 }
 
-/// Today from midnight to midnight, for the graph in the panel.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Moment {
+    pub cloud: u8,
+    pub code: u16,
+    pub label: &'static str,
+}
+
+/// Today from midnight to midnight, for the sky in the panel.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Day {
     /// One level per quarter hour, 97 points including both midnights.
     pub levels: Vec<u8>,
+    /// Height of the sun in degrees, same points.
+    pub sun: Vec<f64>,
+    /// Cloud cover and weather, same points; `None` where unknown.
+    pub sky: Vec<Option<Moment>>,
     /// Position of the present moment, 0..1.
     pub now: f64,
     pub sunrise: Option<String>,
@@ -101,14 +112,22 @@ pub fn day(s: &AutoSettings, place: &Place, sky: Option<&Forecast>, unix: i64) -
         local.num_seconds_from_midnight() as i64
     };
     let start = unix - since_midnight;
-    let levels = (0..=96).map(|q| level_at(s, place, sky, start + q * 900)).collect();
+    let quarters = || (0..=96).map(|q| start + q * 900);
+    let levels = quarters().map(|t| level_at(s, place, sky, t)).collect();
+    let sun = quarters().map(|t| (sun_elevation(place.lat, place.lon, t) * 10.0).round() / 10.0).collect();
+    let sky = quarters()
+        .map(|t| {
+            let h = sky.filter(|_| s.use_weather)?.at(t)?;
+            Some(Moment { cloud: h.cloud.clamp(0.0, 100.0) as u8, code: h.code, label: h.label() })
+        })
+        .collect();
 
     let clock = |t: i64| Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M").to_string());
     let up = |minute: i64| sun_elevation(place.lat, place.lon, start + minute * 60) > -0.833;
     let crossing = |rising: bool| {
         (1..=1440).find(|m| up(*m) == rising && up(*m - 1) != rising).and_then(|m| clock(start + m * 60))
     };
-    Day { levels, now: since_midnight as f64 / 86400.0, sunrise: crossing(true), sunset: crossing(false) }
+    Day { levels, sun, sky, now: since_midnight as f64 / 86400.0, sunrise: crossing(true), sunset: crossing(false) }
 }
 
 #[cfg(test)]
