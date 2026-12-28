@@ -1,4 +1,4 @@
-"""Did the panel appear, and is the painting in it?
+"""Did the panel appear, with its yellow bars?
 
     check_panel.py before.bmp after.bmp
 
@@ -26,7 +26,7 @@ w, h, step, before = load(sys.argv[1])
 w2, h2, step2, after = load(sys.argv[2])
 assert (w, h, step) == (w2, h2, step2), "the screen changed size"
 
-changed = grass = lamp = sky = 0
+changed = yellow = 0
 left, top, right, bottom = w, h, 0, 0
 for y in range(0, h, 2):
     if before[y] == after[y]:
@@ -38,15 +38,13 @@ for y in range(0, h, 2):
             continue
         changed += 1
         left, top, right, bottom = min(left, x), min(top, y), max(right, x), max(bottom, y)
-        grass += g > r + 12 and g > b + 40
-        lamp += r > 200 and 130 < g < 235 and b < 160
-        sky += b > r + 25 and b > g + 8
+        yellow += r > 225 and 185 < g < 240 and b < 110
 
 print(f"screen {w} x {h}, changed area {right - left} x {bottom - top} at {left}, {top}")
 if not changed:
     sys.exit("nothing appeared on the screen")
-shares = {name: 100 * n / changed for name, n in (("grass", grass), ("lamplight", lamp), ("sky", sky))}
-print(", ".join(f"{name} {share:.1f} %" for name, share in shares.items()))
-if shares["grass"] < 4 or shares["lamplight"] < 2:
-    sys.exit("something appeared, but it is not the painting")
+share = 100 * yellow / changed
+print(f"yellow {share:.1f} %")
+if share < 10:
+    sys.exit("something appeared, but it is not the panel")
 print("the panel is there")
