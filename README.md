@@ -12,17 +12,48 @@ Every display is a window of the house. Raise the blind and the display gets bri
 - **It remembers.** Plug a monitor back in and it returns to the level you last chose.
 - **It can follow the sky**, if you want. Pick your city and brightness follows its sun and clouds, and so does the picture. Change one display and it keeps the difference from then on. Drag the sky to see how the rest of the day will go.
 
-> [!NOTE]
-> This is an early version. It is tested on Windows and macOS build machines with simulated monitors, and still needs time on real ones.
-
 ## Install
 
-There is no release yet. Open the newest successful run on the [Actions page](https://github.com/divine-benevolence/halflight/actions), and download `halflight-mac` or `halflight-windows` at the bottom of it (you need to be signed in to GitHub).
+<table>
+  <tr>
+    <th width="50%">Mac</th>
+    <th width="50%">Windows</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-mac.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a><br><code>Halflight-mac.dmg</code></td>
+    <td align="center"><a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows.exe"><img src="https://img.shields.io/badge/Download_for_Windows-0067B8?style=for-the-badge" alt="Download for Windows" height="40"></a><br><code>Halflight-windows.exe</code></td>
+  </tr>
+  <tr>
+    <td>macOS 13 or later. It runs on Apple silicon and Intel, but external displays need Apple silicon</td>
+    <td>Windows 10 or 11, 64-bit</td>
+  </tr>
+</table>
 
-The builds are not signed, so both systems warn you the first time:
+### On a Mac
 
-- **Mac** (Apple silicon, macOS 13 or later): drag Halflight to Applications and open it once. Then go to System Settings → Privacy & Security and choose Open Anyway.
-- **Windows** 10 or 11: in the SmartScreen window choose More info → Run anyway.
+1. Open the download and drag Halflight to Applications.
+2. Open Halflight. macOS blocks it the first time, because Apple hasn't checked this app.
+3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+
+Look for the window icon in the menu bar. With [Homebrew](https://brew.sh), these two lines replace the first step:
+
+```bash
+brew tap divine-benevolence/halflight https://github.com/divine-benevolence/halflight
+```
+
+```bash
+brew install --cask divine-benevolence/halflight/halflight
+```
+
+### On Windows
+
+1. Open the download. Windows may say it protected your PC, because the app isn't signed: click **More info**, then **Run anyway**.
+2. Follow the installer. It needs no administrator rights.
+
+Look for the window icon in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
+
+> [!NOTE]
+> This is an early version. Every build is installed and started on a Windows and a Mac machine with simulated displays, but it still needs time on real monitors.
 
 ## If a display can't be controlled
 
