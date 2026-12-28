@@ -2,30 +2,50 @@
 
 Brightness for every display, in the menu bar on a Mac and in the tray on Windows.
 
-<img src="docs/painted-day.png" width="270" alt="The painted style by day: a house with three windows, one per display, each with its blind raised to the display's brightness"> <img src="docs/painted-night.png" width="270" alt="The same house at night, with lamplight on the lawn"> <img src="docs/plain.png" width="270" alt="The plain style: one yellow bar with a large number for each display">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/plain-dark.png">
+  <img src="docs/plain.png" width="270" alt="The plain style: one yellow bar with a large number for each display">
+</picture>
+<img src="docs/painted-day.png" width="270" alt="The painted style by day: a house with three windows, one per display, each with its blind raised to the display's brightness"> <img src="docs/painted-night.png" width="270" alt="The same house at night, with lamplight on the lawn">
 
-Every display is a window of the house. Raise the blind and the display gets brighter; the lantern on the rope moves them all. Displays that stand above each other become storeys. If you'd rather have plain bars, choose that style in Settings.
+Drag a bar and that display gets brighter. For something with more weather in it, choose the painted style in Settings: every display is a window of a house, and you raise the blinds. Displays that stand above each other become storeys.
 
 - **It moves the real backlight.** Halflight never puts a dark layer over the picture. If a display can't be controlled, it says so and tells you why.
 - **It finds displays quickly.** A display is listed as soon as the system knows about it, and is asked again for a few seconds if it is still waking up.
 - **It stays responsive.** Each display is driven separately, so a slow one never holds up the others.
 - **It remembers.** Plug a monitor back in and it returns to the level you last chose.
-- **It can follow the sky**, if you want. Pick your city and brightness follows its sun and clouds, and so does the picture. Change one display and it keeps the difference from then on. Drag the sky to see how the rest of the day will go.
+- **It can follow the sky**, if you want. Pick your city and brightness follows its sun and clouds, and so does the sky in the painted style. Change one display and it keeps the difference from then on. Drag the graph, or the painted sky, to see how the rest of the day will go.
 
 ## Install
 
 <table>
   <tr>
-    <th width="50%">Mac</th>
-    <th width="50%">Windows</th>
+    <td width="33%" align="center">
+      <br>
+      <a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-mac.dmg"><picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/logos/apple-dark.svg">
+        <img src="docs/logos/apple.svg" width="96" height="96" alt="Download for Mac">
+      </picture></a>
+      <h3>Mac</h3>
+      <a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-mac.dmg"><b>Download&nbsp;.dmg</b></a>
+    </td>
+    <td width="33%" align="center">
+      <br>
+      <a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows.exe"><img src="docs/logos/windows.svg" width="96" height="96" alt="Download for Windows"></a>
+      <h3>Windows</h3>
+      <a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows.exe"><b>Download&nbsp;.exe</b></a>
+    </td>
+    <td width="33%" align="center">
+      <br>
+      <img src="docs/logos/ubuntu.svg" width="96" height="96" alt="Ubuntu">
+      <h3>Ubuntu</h3>
+      <i>Coming soon</i>
+    </td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-mac.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a><br><code>Halflight-mac.dmg</code></td>
-    <td align="center"><a href="https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows.exe"><img src="https://img.shields.io/badge/Download_for_Windows-0067B8?style=for-the-badge" alt="Download for Windows" height="40"></a><br><code>Halflight-windows.exe</code></td>
-  </tr>
-  <tr>
-    <td>macOS 13 or later. It runs on Apple silicon and Intel, but external displays need Apple silicon</td>
-    <td>Windows 10 or 11, 64-bit</td>
+    <td align="center">macOS 13 or later. External displays need Apple silicon</td>
+    <td align="center">Windows 10 or 11, 64-bit</td>
+    <td align="center">Brightness control for Linux is on its way</td>
   </tr>
 </table>
 
@@ -48,7 +68,7 @@ Can't run installers? [`Halflight-windows-portable.zip`](https://github.com/divi
 
 ### From the command line
 
-One command to install, one to update.
+Two commands to install, one to update.
 
 **Mac, with [Homebrew](https://brew.sh)**
 

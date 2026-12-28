@@ -19,8 +19,8 @@ pub struct Remembered {
 #[serde(rename_all = "lowercase")]
 pub enum Style {
     #[default]
-    Painted,
     Plain,
+    Painted,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

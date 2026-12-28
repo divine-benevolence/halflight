@@ -162,8 +162,6 @@ fn build_panel(app: &AppHandle, simulated: bool) -> tauri::Result<()> {
     // Windows 11 rounds the corners itself; on a Mac the page draws them.
     #[cfg(target_os = "macos")]
     let builder = builder.transparent(true);
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.background_color(tauri::window::Color(6, 8, 12, 255));
     let window = builder.build()?;
 
     let w = window.clone();
