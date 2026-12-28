@@ -1,6 +1,10 @@
-# Halflight
+<p align="center">
+  <img src="docs/hero.png" alt="Halflight. The first half of the name is heavy black type on yellow, the second half thin white type on black" width="100%">
+</p>
 
-Brightness for every display, in the menu bar on a Mac and in the tray on Windows.
+<h1 align="center"><img src="docs/logos/halflight.svg" width="40" height="40" alt="" align="center">&nbsp; Halflight</h1>
+
+<p align="center">Brightness for every display, in the menu bar on a Mac and in the tray on Windows.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/plain-dark.png">
@@ -55,14 +59,14 @@ Drag a bar and that display gets brighter. For something with more weather in it
 2. Open Halflight. macOS blocks it the first time, because Apple hasn't checked this app.
 3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
 
-Look for the window icon in the menu bar.
+Look for the half-filled square in the menu bar.
 
 ### On Windows
 
 1. Open the download. Windows may say it protected your PC, because the app isn't signed: click **More info**, then **Run anyway**.
 2. Follow the installer. It needs no administrator rights.
 
-Look for the window icon in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
+Look for the yellow and black **H** in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
 
 Can't run installers? [`Halflight-windows-portable.zip`](https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows-portable.zip) needs none: unpack it anywhere and open Halflight.
 
