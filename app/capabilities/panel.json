@@ -1,5 +1,4 @@
 {
-  "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "panel",
   "description": "The panel only listens for state and calls the app's own commands",
   "windows": ["panel"],

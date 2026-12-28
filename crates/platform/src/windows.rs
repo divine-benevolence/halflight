@@ -8,7 +8,7 @@
 //! it answers a question about brightness.
 
 use halflight_core::edid::Edid;
-use halflight_core::panel::{Backend, Found, Kind, Panel, PanelError, Raw, Result};
+use halflight_core::panel::{Backend, Bounds, Found, Kind, Panel, PanelError, Raw, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -48,7 +48,9 @@ impl Backend for Native {
                 // Mirrored displays share one HMONITOR and are told apart by
                 // their position in it.
                 let index = used.entry(&t.source).or_default();
-                let ddc = monitors.get(&t.source).map(|m| DdcPanel::new(*m, *index));
+                let monitor = monitors.get(&t.source);
+                let ddc = monitor.map(|m| DdcPanel::new(m.0, *index));
+                let bounds = monitor.map(|m| m.1);
                 *index += 1;
 
                 let instance = instance_id(&t.path);
@@ -70,7 +72,14 @@ impl Backend for Native {
                     (_, _, Some(ddc)) => ("DDC/CI", Ok(Box::new(ddc))),
                     _ => ("none", Err("Windows offers no way to control this display.".to_string())),
                 };
-                Found { key, name, kind: if t.built_in { Kind::BuiltIn } else { Kind::External }, method, panel }
+                Found {
+                    key,
+                    name,
+                    kind: if t.built_in { Kind::BuiltIn } else { Kind::External },
+                    bounds,
+                    method,
+                    panel,
+                }
             })
             .collect())
     }
@@ -137,13 +146,21 @@ fn active_targets() -> Result<Vec<Target>> {
         .collect())
 }
 
-fn desktop_monitors() -> HashMap<String, HMONITOR> {
+fn desktop_monitors() -> HashMap<String, (HMONITOR, Bounds)> {
     unsafe extern "system" fn collect(m: HMONITOR, _: HDC, _: *mut RECT, out: LPARAM) -> BOOL {
         let mut info = MONITORINFOEXW::default();
         info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
         unsafe {
             if GetMonitorInfoW(m, (&raw mut info).cast::<MONITORINFO>()).as_bool() {
-                (*(out.0 as *mut HashMap<String, HMONITOR>)).insert(wide_to_string(&info.szDevice), m);
+                let r = info.monitorInfo.rcMonitor;
+                let bounds = Bounds {
+                    x: r.left as f64,
+                    y: r.top as f64,
+                    w: (r.right - r.left) as f64,
+                    h: (r.bottom - r.top) as f64,
+                };
+                (*(out.0 as *mut HashMap<String, (HMONITOR, Bounds)>))
+                    .insert(wide_to_string(&info.szDevice), (m, bounds));
             }
         }
         true.into()

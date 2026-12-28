@@ -14,9 +14,19 @@ pub struct Remembered {
     pub trim: f64,
 }
 
+/// How the panel looks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Style {
+    #[default]
+    Painted,
+    Plain,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub style: Style,
     pub auto: AutoSettings,
     pub place: Option<Place>,
     /// Put a display back to its last level when it is connected again.
@@ -26,7 +36,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { auto: AutoSettings::default(), place: None, restore: true, displays: BTreeMap::new() }
+        Self {
+            style: Style::default(),
+            auto: AutoSettings::default(),
+            place: None,
+            restore: true,
+            displays: BTreeMap::new(),
+        }
     }
 }
 

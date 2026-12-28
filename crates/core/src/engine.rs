@@ -11,8 +11,8 @@
 //!   the display really did.
 
 use crate::auto::{self, AutoSettings, Day, Place};
-use crate::panel::{dedupe_keys, Backend, Found, Kind, Panel, Raw};
-use crate::store::{Remembered, Settings};
+use crate::panel::{dedupe_keys, Backend, Bounds, Found, Kind, Panel, Raw};
+use crate::store::{Remembered, Settings, Style};
 use crate::weather::{Client, Forecast};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -76,10 +76,13 @@ pub struct DisplayView {
     pub key: String,
     pub name: String,
     pub kind: Kind,
+    pub bounds: Option<Bounds>,
     pub method: &'static str,
     pub status: Status,
     pub level: Option<u8>,
     pub note: Option<String>,
+    /// Learned difference from the automatic level.
+    pub trim: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,6 +100,7 @@ pub struct AutoView {
 pub struct Snapshot {
     pub displays: Vec<DisplayView>,
     pub scanned: bool,
+    pub style: Style,
     pub restore: bool,
     pub auto: AutoView,
 }
@@ -111,12 +115,14 @@ pub struct Patch {
     pub night: Option<u8>,
     pub place: Option<Place>,
     pub restore: Option<bool>,
+    pub style: Option<Style>,
 }
 
 struct Display {
     key: String,
     name: String,
     kind: Kind,
+    bounds: Option<Bounds>,
     method: &'static str,
     status: Status,
     level: Option<u8>,
@@ -319,6 +325,9 @@ impl Engine {
             if let Some(v) = p.night {
                 set.auto.night = v.min(100);
             }
+            if let Some(v) = p.style {
+                set.style = v;
+            }
             if let Some(v) = p.restore {
                 set.restore = v;
             }
@@ -424,13 +433,16 @@ impl State {
                     key: d.key.clone(),
                     name: d.name.clone(),
                     kind: d.kind,
+                    bounds: d.bounds,
                     method: d.method,
                     status: d.status,
                     level: d.level,
                     note: d.note.clone(),
+                    trim: set.displays.get(&d.key).map_or(0.0, |r| r.trim),
                 })
                 .collect(),
             scanned: self.scanned,
+            style: set.style,
             restore: set.restore,
             auto: AutoView {
                 settings: set.auto.clone(),
@@ -528,6 +540,7 @@ impl Inner {
                     key: f.key.clone(),
                     name: String::new(),
                     kind: f.kind,
+                    bounds: None,
                     method: f.method,
                     status: Status::Connecting,
                     level: s.settings.displays.get(&f.key).map(|r| r.level),
@@ -538,6 +551,7 @@ impl Inner {
                     worker: Arc::default(),
                 });
                 d.name = f.name;
+                d.bounds = f.bounds;
                 d.method = f.method;
                 match f.panel {
                     Ok(panel) => {

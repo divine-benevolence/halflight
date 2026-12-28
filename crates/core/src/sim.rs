@@ -1,7 +1,7 @@
 //! Pretend monitors, for tests and for working on the interface without
 //! hardware (`HALFLIGHT_SIM=1`).
 
-use crate::panel::{Backend, Found, Kind, Panel, PanelError, Raw, Result};
+use crate::panel::{Backend, Bounds, Found, Kind, Panel, PanelError, Raw, Result};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,6 +41,7 @@ pub struct SimDisplay {
     pub key: String,
     pub name: String,
     pub kind: Kind,
+    pub bounds: Option<Bounds>,
     pub state: Arc<Mutex<SimState>>,
     pub blocked: Option<String>,
 }
@@ -51,6 +52,7 @@ impl SimDisplay {
             key: key.into(),
             name: key.into(),
             kind: Kind::External,
+            bounds: None,
             state: Arc::new(Mutex::new(state)),
             blocked: None,
         }
@@ -107,20 +109,21 @@ impl Sim {
     }
 
     pub fn demo() -> Self {
-        let make = |key: &str, name: &str, kind, value, delay| {
+        let make = |key: &str, name: &str, kind, value, delay, (x, w, h)| {
             let mut d =
                 SimDisplay::new(key, SimState { value, delay: Duration::from_millis(delay), ..Default::default() });
             d.name = name.into();
             d.kind = kind;
+            d.bounds = Some(Bounds { x, y: 0.0, w, h });
             d
         };
-        let mut projector = make("SIM-4", "Meeting room projector", Kind::External, 50, 0);
+        let mut projector = make("SIM-4", "Meeting room projector", Kind::External, 50, 0, (7200.0, 1280.0, 800.0));
         projector.blocked =
             Some("This adapter draws its own picture and has no way to pass on brightness commands.".into());
         Self::new(vec![
-            make("SIM-1", "Built-in display", Kind::BuiltIn, 62, 5),
-            make("SIM-2", "DELL U2720Q", Kind::External, 45, 60),
-            make("SIM-3", "LG ULTRAGEAR", Kind::External, 70, 250),
+            make("SIM-1", "Built-in display", Kind::BuiltIn, 62, 5, (0.0, 1512.0, 982.0)),
+            make("SIM-2", "DELL U2720Q", Kind::External, 45, 60, (1512.0, 2560.0, 1440.0)),
+            make("SIM-3", "LG ULTRAGEAR", Kind::External, 70, 250, (4072.0, 1440.0, 2560.0)),
             projector,
         ])
     }
@@ -137,6 +140,7 @@ impl Backend for Sim {
                 key: d.key.clone(),
                 name: d.name.clone(),
                 kind: d.kind,
+                bounds: d.bounds,
                 method: "Simulated",
                 panel: match &d.blocked {
                     Some(why) => Err(why.clone()),
