@@ -45,8 +45,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg
-      - run: mv target/universal-apple-darwin/release/bundle/dmg/*.dmg Halflight-mac.dmg
+      - run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app
+      # On these machines the disk is now and then "busy" for a moment, which
+      # used to fail the whole build. So pack it here, and try again.
+      - name: Pack the disk image
+        run: |
+          mkdir stage
+          cp -R target/universal-apple-darwin/release/bundle/macos/Halflight.app stage/
+          ln -s /Applications stage/Applications
+          for wait in 5 15 30 60 0; do
+            hdiutil create -volname Halflight -srcfolder stage -ov -format UDZO Halflight-mac.dmg && break
+            [ $wait = 0 ] && exit 1
+            sleep $wait
+          done
       # Do what a person does: open the disk image, copy the app out of it and
       # start it. HALFLIGHT_SIM gives it pretend displays.
       - name: Install and start it

@@ -6,8 +6,11 @@
 
 <p align="center">Brightness for every display, in the menu bar on a Mac and in the tray on Windows.</p>
 
+<p align="center"><a href="docs/guide.md"><b>New here? Follow the step-by-step guide</b></a></p>
+
 ## Contents
 
+- [Step-by-step guide](docs/guide.md)
 - [What it does](#what-it-does)
 - [Install](#install)
   - [Option 1: Download a file](#option-1-download-a-file)
@@ -36,7 +39,7 @@ Drag a bar and that display gets brighter. For something with more weather in it
 
 ## Install
 
-There are two ways, and both give you the same app.
+There are two ways, and both give you the same app. The [step-by-step guide](docs/guide.md) walks you through either, and through everything after it.
 
 | | Good if you |
 | --- | --- |
