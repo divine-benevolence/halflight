@@ -137,7 +137,7 @@ const all = control($("all"), {
 
 const lit = (d) => d.status !== "unsupported" && d.level !== null;
 
-/** Displays in rows, top to bottom, as they stand on the desk. */
+/** Displays in rows, top to bottom, as they stand on the desk; three fit side by side. */
 function rowsOf(displays) {
   const list = displays
     .map((d, i) => ({ d, b: d.bounds ?? { x: 1e6 + i, y: 0, w: 1920, h: 1080 } }))
@@ -147,7 +147,7 @@ function rowsOf(displays) {
     const { b } = item;
     const row = rows.find((r) => {
       const shared = Math.min(r.bottom, b.y + b.h) - Math.max(r.top, b.y);
-      return shared > 0.4 * Math.min(r.bottom - r.top, b.h) && r.items.length < 4;
+      return shared > 0.4 * Math.min(r.bottom - r.top, b.h) && r.items.length < 3;
     });
     if (row) row.items.push(item);
     else rows.push({ top: b.y, bottom: b.y + b.h, items: [item] });
