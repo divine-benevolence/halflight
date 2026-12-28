@@ -37,6 +37,9 @@ pub struct Config {
     /// the display is ready.
     pub follow_ups: Vec<Duration>,
     pub debounce: Duration,
+    /// How long to leave a display alone that failed or refused, before trying
+    /// again in the background.
+    pub retry: Duration,
     pub tick: Duration,
 }
 
@@ -50,6 +53,7 @@ impl Default for Config {
             settle: ms(400),
             follow_ups: vec![ms(1500), ms(4000)],
             debounce: ms(120),
+            retry: ms(120_000),
             tick: ms(10_000),
         }
     }
@@ -119,8 +123,11 @@ struct Display {
     note: Option<String>,
     /// A level was requested and has not reached the display yet.
     pending: bool,
-    /// Just connected: the first reading decides whether to restore a level.
+    /// Just connected, or back after a failure: the next reading decides
+    /// whether to restore a level.
     fresh: bool,
+    /// Refused a level; automatic mode waits until then.
+    rest_until: Option<Instant>,
     worker: Arc<Mailbox>,
 }
 
@@ -372,6 +379,7 @@ impl Display {
         self.level = Some(level);
         self.pending = true;
         self.note = None;
+        self.rest_until = None;
         self.worker.post(|m| m.target = Some(level));
     }
 }
@@ -526,6 +534,7 @@ impl Inner {
                     note: None,
                     pending: false,
                     fresh: true,
+                    rest_until: None,
                     worker: Arc::default(),
                 });
                 d.name = f.name;
@@ -535,6 +544,7 @@ impl Inner {
                         if d.status == Status::Unsupported {
                             d.status = Status::Connecting;
                             d.note = None;
+                            d.fresh = true;
                         }
                         // A new handle also restarts probing: the old one may
                         // have gone stale without telling anyone.
@@ -611,6 +621,9 @@ impl Inner {
             let d = s.display(&key).unwrap();
             let now = d.level.unwrap_or(target);
             let gap = target as i16 - now as i16;
+            if !snap && d.rest_until.is_some_and(|t| t > Instant::now()) {
+                continue;
+            }
             // Small steps: nobody should notice the change, and monitors
             // should not be written to more often than needed.
             if snap && gap != 0 || gap.abs() >= 2 {
@@ -623,6 +636,7 @@ impl Inner {
     fn tick_loop(self: Arc<Self>, requests: Receiver<Tick>) {
         let tick = self.config.tick;
         let mut last = SystemTime::now();
+        let mut retried = Instant::now();
         loop {
             let snap = match requests.recv_timeout(tick) {
                 Ok(first) => {
@@ -641,6 +655,16 @@ impl Inner {
             if woke {
                 log::info!("the computer slept for about {elapsed:?}");
                 let _ = self.scans.send(Scan::WithFollowUps);
+            }
+            if retried.elapsed() >= self.config.retry {
+                // A monitor switched off with its own button comes back without
+                // the system noticing.
+                retried = Instant::now();
+                for d in &self.lock().displays {
+                    if matches!(d.status, Status::Silent | Status::Unsupported) {
+                        d.worker.post(|m| m.probe = true);
+                    }
+                }
             }
             self.refresh_sky();
             self.recompute();
@@ -824,6 +848,7 @@ impl Worker {
                     d.pending = false;
                     d.status = Status::Unsupported;
                     d.level = None;
+                    d.fresh = true;
                     d.note = Some(UNREACHABLE.into());
                 });
             }
@@ -837,7 +862,8 @@ impl Worker {
             Ok(raw) => {
                 self.max = Some(raw.max);
                 let actual = raw.percent();
-                self.report(|s| s.heard_from(&key, actual));
+                let step = step_of(raw.max);
+                self.report(|s| s.heard_from(&key, actual, step));
             }
             Err(e) => {
                 log::info!("{key}: no answer, attempt {}: {e}", attempt + 1);
@@ -849,7 +875,6 @@ impl Worker {
                     let d = s.display(&key).unwrap();
                     if d.status == Status::Connecting {
                         d.status = Status::Silent;
-                        d.fresh = false;
                         d.level = d.level.or(Some(50));
                         d.note = Some(NOT_ANSWERING.into());
                     }
@@ -864,8 +889,7 @@ impl Worker {
         let Ok(raw) = panel.read() else { return };
         self.max = Some(raw.max);
         let actual = raw.percent();
-        // Allow for monitors with only a few steps.
-        let step = (100 / raw.max.clamp(1, 100)).max(1) as u8;
+        let step = step_of(raw.max);
         let key = self.key.clone();
         if actual.abs_diff(c.level) <= step {
             self.report(|s| {
@@ -879,20 +903,28 @@ impl Worker {
             }
         } else {
             log::info!("{key}: asked for {}, display stays at {actual}", c.level);
+            let rest = self.inner.config.retry;
             self.report(|s| {
                 let d = s.display(&key).unwrap();
                 if !d.pending {
                     d.status = Status::Ready;
                     d.level = Some(actual);
                     d.note = Some(REFUSED.into());
+                    d.rest_until = Some(Instant::now() + rest);
                 }
             });
         }
     }
 }
 
+/// Percent between two neighbouring levels: some monitors have only a few, so
+/// a reading this far off still means "as requested".
+fn step_of(max: u16) -> u8 {
+    (100 / max.clamp(1, 100)) as u8
+}
+
 impl State {
-    fn heard_from(&mut self, key: &str, actual: u8) {
+    fn heard_from(&mut self, key: &str, actual: u8, step: u8) {
         let auto = self.auto_target(key);
         let restore = self.settings.restore;
         let remembered = self.settings.displays.get(key).map(|r: &Remembered| r.level);
@@ -915,9 +947,9 @@ impl State {
             return;
         }
         // Someone used the buttons on the monitor: that counts as their wish.
-        let moved = d.level.is_none_or(|l| l.abs_diff(actual) >= 3);
-        d.level = Some(actual);
+        let moved = d.level.is_none_or(|l| l.abs_diff(actual) > step.max(2));
         if moved {
+            d.level = Some(actual);
             d.note = None;
             self.remember(key, actual);
         }

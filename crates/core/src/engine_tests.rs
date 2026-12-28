@@ -11,6 +11,7 @@ fn config() -> Config {
         settle: MS(30),
         follow_ups: vec![MS(60)],
         debounce: MS(5),
+        retry: MS(400),
         tick: MS(20),
     }
 }
@@ -236,5 +237,79 @@ fn turning_automatic_off_leaves_the_level_alone() {
     thread::sleep(MS(120));
     assert_eq!(s.lock().unwrap().value, 40);
     assert_eq!(e.snapshot().auto.level, None);
+    let _ = std::fs::remove_file(path);
+}
+
+fn auto_at(level: u8) -> Settings {
+    // Day and night equal, so tests do not depend on the clock.
+    Settings {
+        auto: AutoSettings { on: true, use_weather: false, day: level, night: level },
+        place: Some(Place { name: "X".into(), lat: 0.0, lon: 0.0 }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn coarse_monitors_do_not_look_like_a_changed_preference() {
+    // Eight steps: 40 % becomes 3 of 8, which reads back as 38 %.
+    let (sim, s) = one(SimState { value: 8, max: 8, ..Default::default() });
+    let (e, path) = start_with(&sim, auto_at(45), "coarse");
+    wait_for("nearest step", || s.lock().unwrap().value == 4);
+    thread::sleep(MS(60));
+    for _ in 0..5 {
+        e.poll();
+        thread::sleep(MS(20));
+    }
+    e.flush();
+    assert!(Settings::load(&path).displays.is_empty(), "learned a preference nobody expressed");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn automatic_does_not_hammer_a_locked_display() {
+    let (sim, s) = one(SimState { value: 90, locked: true, ..Default::default() });
+    let (e, path) = start_with(&sim, auto_at(40), "locked");
+    wait_for("refusal", || e.snapshot().displays.iter().any(|d| d.note.as_deref() == Some(REFUSED)));
+    let before = s.lock().unwrap().writes.len();
+    thread::sleep(MS(90)); // several ticks, still inside the rest period
+    assert_eq!(s.lock().unwrap().writes.len(), before);
+    s.lock().unwrap().locked = false;
+    wait_for("another try later", || s.lock().unwrap().value == 40);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_display_that_was_switched_off_comes_back_by_itself() {
+    let (sim, s) = one(SimState::default());
+    let e = start(&sim);
+    ready(&e, "A");
+    e.set_level("A", 30);
+    wait_for("write", || s.lock().unwrap().value == 30);
+    {
+        let mut off = s.lock().unwrap();
+        off.refuses_writes = true;
+        off.deaf_reads = u32::MAX;
+    }
+    e.set_level("A", 35);
+    wait_for("giving up", || view(&e, "A").status == Status::Unsupported);
+    {
+        let mut on = s.lock().unwrap();
+        on.refuses_writes = false;
+        on.deaf_reads = 0;
+        on.value = 100;
+    }
+    wait_for("last wish, without any event", || s.lock().unwrap().value == 35);
+    assert_eq!(view(&e, "A").status, Status::Ready);
+}
+
+#[test]
+fn a_late_answer_is_not_taken_for_a_wish() {
+    let (sim, s) = one(SimState { value: 90, deaf_reads: 4, ..Default::default() });
+    let mut set = Settings::default();
+    set.displays.insert("A".into(), Remembered { name: "A".into(), level: 30, trim: 0.0 });
+    let (e, path) = start_with(&sim, set, "late");
+    wait_for("restored level", || s.lock().unwrap().value == 30);
+    e.flush();
+    assert_eq!(Settings::load(&path).displays["A"].level, 30);
     let _ = std::fs::remove_file(path);
 }
