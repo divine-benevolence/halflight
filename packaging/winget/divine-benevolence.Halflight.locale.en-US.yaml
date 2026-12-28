@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: divine-benevolence.Halflight
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: Karamjot Singh
+PublisherUrl: https://github.com/divine-benevolence
+PublisherSupportUrl: https://github.com/divine-benevolence/halflight/issues
+PackageName: Halflight
+PackageUrl: https://github.com/divine-benevolence/halflight
+License: MIT
+LicenseUrl: https://github.com/divine-benevolence/halflight/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Karamjot Singh
+ShortDescription: Brightness for every display, in the tray
+Description: Controls the real backlight of every connected display through DDC/CI and WMI, from the tray. It remembers displays and can follow the sun and the weather of your city.
+Moniker: halflight
+Tags:
+  - brightness
+  - ddc-ci
+  - display
+  - monitor
+  - tray
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

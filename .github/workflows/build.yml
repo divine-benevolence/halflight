@@ -1,7 +1,8 @@
 name: Build
 
 # Every push is tested and built. Pushing a tag such as v0.1.0 also publishes
-# the two downloads as a release.
+# the downloads as a release, points Homebrew, Scoop and WinGet at it, and
+# then installs it with each of them.
 on:
   push:
   pull_request:
@@ -21,24 +22,27 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -p halflight-core --all-targets -- -D warnings
 
-  # The Mac download is built on an Intel machine below, so run the Apple
-  # silicon code here. Not needed for a release: these machines can be scarce.
-  apple-silicon:
-    runs-on: macos-latest
+  # The Mac download holds code for both kinds of Mac, so both are tested, next
+  # to building it. A release doesn't wait for this: the machines are scarce.
+  test-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - run: cargo test --workspace -- --nocapture
       - run: cargo run -p halflight-platform --bin halflight-doctor
+      - name: Ask the real weather service
+        continue-on-error: true
+        run: cargo test -p halflight-core -- --ignored live
 
   mac:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: cargo test --workspace -- --nocapture
-      - name: Ask the real weather service
-        continue-on-error: true
-        run: cargo test -p halflight-core -- --ignored live
       - run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg
       - run: mv target/universal-apple-darwin/release/bundle/dmg/*.dmg Halflight-mac.dmg
       # Do what a person does: open the disk image, copy the app out of it and
@@ -75,8 +79,14 @@ jobs:
       - run: cargo test --workspace -- --nocapture
       - run: cargo run -p halflight-platform --bin halflight-doctor
       - run: npx --yes @tauri-apps/cli@2 build --bundles nsis
-      - run: mv target/release/bundle/nsis/*-setup.exe Halflight-windows.exe
-        shell: bash
+      - name: Name the downloads
+        shell: pwsh
+        run: |
+          Move-Item target/release/bundle/nsis/*-setup.exe Halflight-windows.exe
+          mkdir portable
+          Copy-Item target/release/halflight.exe portable/Halflight.exe
+          Copy-Item LICENSE portable/LICENSE.txt
+          Compress-Archive portable/* Halflight-windows-portable.zip
       - name: Install and start it
         shell: pwsh
         run: |
@@ -103,7 +113,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Halflight-windows
-          path: Halflight-windows.exe
+          path: |
+            Halflight-windows.exe
+            Halflight-windows-portable.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -126,17 +138,53 @@ jobs:
           merge-multiple: true
       - name: The tag must match the version inside the app
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - run: gh release create "$GITHUB_REF_NAME" Halflight-mac.dmg Halflight-windows.exe --title "Halflight ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
-      # Point the Homebrew cask (Casks/halflight.rb) at the new Mac download.
-      - name: Update the Homebrew cask
+      - run: gh release create "$GITHUB_REF_NAME" Halflight-mac.dmg Halflight-windows.exe Halflight-windows-portable.zip --title "Halflight ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+      - name: Point Homebrew, Scoop and WinGet at it
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          SHA=$(sha256sum Halflight-mac.dmg | cut -d' ' -f1)
+          mkdir ../downloads && mv Halflight-* ../downloads/
           git fetch origin main
           git checkout -B main origin/main
-          sed -i -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 .*/  sha256 \"$SHA\"/" Casks/halflight.rb
+          python3 packaging/update.py "${GITHUB_REF_NAME#v}" ../downloads
           if git diff --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Update the Homebrew cask to $VERSION"
+          git commit -am "Point the package managers at ${GITHUB_REF_NAME#v}"
           git push origin main
+
+  # Exactly what the README tells people to type.
+  try-homebrew:
+    needs: release
+    runs-on: macos-15-intel
+    steps:
+      - run: brew tap divine-benevolence/halflight https://github.com/divine-benevolence/halflight
+      - run: brew install --cask divine-benevolence/halflight/halflight
+      - run: codesign --verify --deep --strict --verbose /Applications/Halflight.app
+      - run: brew uninstall --cask halflight
+
+  try-windows:
+    needs: release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Scoop
+        run: |
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          scoop bucket add halflight https://github.com/divine-benevolence/halflight
+          scoop install halflight/halflight
+          if (-not (Test-Path "$env:USERPROFILE\scoop\apps\halflight\current\Halflight.exe")) { throw "Scoop did not install it" }
+          scoop uninstall halflight
+      # Not in Microsoft's catalogue yet, so install from our own manifest.
+      - name: WinGet
+        run: |
+          winget --version
+          winget validate --manifest packaging/winget
+          if ($LASTEXITCODE) { throw "The manifest is not valid" }
+          winget settings --enable LocalManifestFiles
+          winget install --manifest packaging/winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if (-not (Test-Path "$env:LOCALAPPDATA\Halflight\halflight.exe")) { throw "WinGet did not install it" }

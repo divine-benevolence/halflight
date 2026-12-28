@@ -35,7 +35,22 @@ Every display is a window of the house. Raise the blind and the display gets bri
 2. Open Halflight. macOS blocks it the first time, because Apple hasn't checked this app.
 3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
 
-Look for the window icon in the menu bar. With [Homebrew](https://brew.sh), these two lines replace the first step:
+Look for the window icon in the menu bar.
+
+### On Windows
+
+1. Open the download. Windows may say it protected your PC, because the app isn't signed: click **More info**, then **Run anyway**.
+2. Follow the installer. It needs no administrator rights.
+
+Look for the window icon in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
+
+Can't run installers? [`Halflight-windows-portable.zip`](https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows-portable.zip) needs none: unpack it anywhere and open Halflight.
+
+### From the command line
+
+One command to install, one to update.
+
+**Mac, with [Homebrew](https://brew.sh)**
 
 ```bash
 brew tap divine-benevolence/halflight https://github.com/divine-benevolence/halflight
@@ -45,12 +60,27 @@ brew tap divine-benevolence/halflight https://github.com/divine-benevolence/half
 brew install --cask divine-benevolence/halflight/halflight
 ```
 
-### On Windows
+macOS still asks for **Open Anyway** the first time, as above. Update with `brew upgrade --cask halflight`, remove with `brew uninstall --cask halflight`.
 
-1. Open the download. Windows may say it protected your PC, because the app isn't signed: click **More info**, then **Run anyway**.
-2. Follow the installer. It needs no administrator rights.
+**Windows, with [Scoop](https://scoop.sh)**
 
-Look for the window icon in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
+```powershell
+scoop bucket add halflight https://github.com/divine-benevolence/halflight
+```
+
+```powershell
+scoop install halflight/halflight
+```
+
+Update with `scoop update halflight`, remove with `scoop uninstall halflight`.
+
+**Either, from source,** with [Rust](https://rustup.rs/). An app you build yourself isn't blocked.
+
+```bash
+cargo install --git https://github.com/divine-benevolence/halflight halflight
+```
+
+Then run `halflight`.
 
 > [!NOTE]
 > This is an early version. Every build is installed and started on a Windows and a Mac machine with simulated displays, but it still needs time on real monitors.

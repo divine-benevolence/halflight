@@ -13,9 +13,10 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Karamjot Singh",
     "category": "Utility",
     "copyright": "Copyright © 2026 Karamjot Singh",
-    "licenseFile": "../LICENSE",
+    "license": "MIT",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "macOS": { "signingIdentity": "-", "minimumSystemVersion": "13.0" },
     "windows": { "nsis": { "installMode": "currentUser" } }

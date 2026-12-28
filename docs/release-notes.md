@@ -4,6 +4,7 @@ Brightness for every display, in the menu bar on a Mac and in the tray on Window
 | --- | --- | --- |
 | **Mac** | `Halflight-mac.dmg` | macOS 13 or later. External displays need Apple silicon |
 | **Windows** | `Halflight-windows.exe` | Windows 10 or 11, 64-bit |
+| **Windows, no installer** | `Halflight-windows-portable.zip` | The same. Unpack it anywhere |
 
 **On a Mac**
 
@@ -15,5 +16,7 @@ Brightness for every display, in the menu bar on a Mac and in the tray on Window
 
 1. Open the download. Windows may say it protected your PC, because the app isn't signed. Click **More info**, then **Run anyway**.
 2. Follow the installer. It needs no administrator rights.
+
+**From the command line,** with Homebrew or Scoop, see [Install](https://github.com/divine-benevolence/halflight#install).
 
 Halflight is new and hasn't met many monitors yet. If one of yours doesn't work, please [open an issue](https://github.com/divine-benevolence/halflight/issues).
