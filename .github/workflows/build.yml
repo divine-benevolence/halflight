@@ -5,7 +5,7 @@ name: Build
 # then installs it with each of them.
 on:
   push:
-    branches: [main, self/eager-clarke-1gweme]
+    branches: [main]
     tags: ["v*"]
   pull_request:
 
