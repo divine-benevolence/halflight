@@ -21,7 +21,7 @@ There is no release yet. Open the newest successful run on the [Actions page](ht
 
 The builds are not signed, so both systems warn you the first time:
 
-- **Mac** (Apple silicon, macOS 12 or later): drag Halflight to Applications and open it once. Then go to System Settings → Privacy & Security and choose Open Anyway.
+- **Mac** (Apple silicon, macOS 13 or later): drag Halflight to Applications and open it once. Then go to System Settings → Privacy & Security and choose Open Anyway.
 - **Windows** 10 or 11: in the SmartScreen window choose More info → Run anyway.
 
 ## If a display can't be controlled
