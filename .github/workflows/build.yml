@@ -1,5 +1,7 @@
 name: Build
 
+# Every push is tested and built. Pushing a tag such as v0.1.0 also publishes
+# the two downloads as a release.
 on:
   push:
   pull_request:
@@ -9,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   lint:
@@ -19,44 +21,63 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -p halflight-core --all-targets -- -D warnings
 
-  app:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            name: mac
-            bundles: dmg
-            output: target/release/bundle/dmg/*.dmg
-          - os: windows-latest
-            name: windows
-            bundles: nsis
-            output: target/release/bundle/nsis/*.exe
-    runs-on: ${{ matrix.os }}
+  # The Mac download is built on an Intel machine below, so run the Apple
+  # silicon code here. Not needed for a release: these machines can be scarce.
+  apple-silicon:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - run: cargo test --workspace -- --nocapture
-      - name: Look for displays
-        run: cargo run -p halflight-platform --bin halflight-doctor
+      - run: cargo run -p halflight-platform --bin halflight-doctor
+
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --workspace -- --nocapture
       - name: Ask the real weather service
         continue-on-error: true
         run: cargo test -p halflight-core -- --ignored live
-      - run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
-
-      # Start the real thing with pretend displays, and see whether the panel
-      # shows up on the screen.
-      - name: Start the app (Mac)
-        if: runner.os == 'macOS'
+      - run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg
+      - run: mv target/universal-apple-darwin/release/bundle/dmg/*.dmg Halflight-mac.dmg
+      # Do what a person does: open the disk image, copy the app out of it and
+      # start it. HALFLIGHT_SIM gives it pretend displays.
+      - name: Install and start it
         run: |
+          mkdir disk
+          hdiutil attach -nobrowse -mountpoint disk Halflight-mac.dmg
+          cp -R disk/Halflight.app /Applications/
+          hdiutil detach disk
+          codesign --verify --deep --strict --verbose /Applications/Halflight.app
+          lipo /Applications/Halflight.app/Contents/MacOS/halflight -verify_arch arm64 x86_64
           screencapture -x before.png
-          HALFLIGHT_SIM=1 ./target/release/halflight & pid=$!
-          sleep 12
+          HALFLIGHT_SIM=1 /Applications/Halflight.app/Contents/MacOS/halflight & pid=$!
+          sleep 15
           screencapture -x screen.png
           kill $pid
           for f in before screen; do sips -s format bmp $f.png --out $f.bmp > /dev/null; done
           python3 .github/check_panel.py before.bmp screen.bmp
-      - name: Start the app (Windows)
-        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Halflight-mac
+          path: Halflight-mac.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-mac
+          path: screen.png
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test --workspace -- --nocapture
+      - run: cargo run -p halflight-platform --bin halflight-doctor
+      - run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+      - run: mv target/release/bundle/nsis/*-setup.exe Halflight-windows.exe
+        shell: bash
+      - name: Install and start it
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -67,22 +88,55 @@ jobs:
             $image.Save("$PWD\$name.png")
             $image.Save("$PWD\$name.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp)
           }
+          Start-Process .\Halflight-windows.exe -ArgumentList "/S" -Wait
+          $exe = "$env:LOCALAPPDATA\Halflight\halflight.exe"
+          if (-not (Test-Path $exe)) { throw "The installer did not put the app in $exe" }
           Save-Screen before
           $env:HALFLIGHT_SIM = "1"
-          $app = Start-Process .\target\release\halflight.exe -PassThru
-          Start-Sleep 12
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 15
           if ($app.HasExited) { throw "The app stopped with code $($app.ExitCode)" }
           Save-Screen screen
           Stop-Process $app
           python .github/check_panel.py before.bmp screen.bmp
-
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: halflight-${{ matrix.name }}
-          path: ${{ matrix.output }}
-          if-no-files-found: error
+          name: Halflight-windows
+          path: Halflight-windows.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshot-${{ matrix.name }}
+          name: screenshot-windows
           path: screen.png
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: Halflight-*
+          merge-multiple: true
+      - name: The tag must match the version inside the app
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: gh release create "$GITHUB_REF_NAME" Halflight-mac.dmg Halflight-windows.exe --title "Halflight ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+      # Point the Homebrew cask (Casks/halflight.rb) at the new Mac download.
+      - name: Update the Homebrew cask
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          SHA=$(sha256sum Halflight-mac.dmg | cut -d' ' -f1)
+          git fetch origin main
+          git checkout -B main origin/main
+          sed -i -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 .*/  sha256 \"$SHA\"/" Casks/halflight.rb
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update the Homebrew cask to $VERSION"
+          git push origin main
