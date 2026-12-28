@@ -23,6 +23,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: cargo fmt --check
       - run: cargo clippy -p halflight-core --all-targets -- -D warnings
+      - name: Test the panel in a browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node tests/panel.cjs
 
   # The Mac download holds code for both kinds of Mac, so both are tested, next
   # to building it. A release doesn't wait for this: the machines are scarce.
@@ -194,6 +199,7 @@ jobs:
 
   try-windows:
     needs: release
+    timeout-minutes: 15
     runs-on: windows-latest
     defaults:
       run:
@@ -212,10 +218,16 @@ jobs:
           scoop uninstall halflight
       # Not in Microsoft's catalogue yet, so install from our own manifest.
       - name: WinGet
+        timeout-minutes: 6
         run: |
           winget --version
           winget validate --manifest packaging/winget
           if ($LASTEXITCODE) { throw "The manifest is not valid" }
           winget settings --enable LocalManifestFiles
-          winget install --manifest packaging/winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          # For a manifest that isn't from the catalogue, Windows asks whether to
+          # open the unsigned installer. Nobody can answer that here.
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key LowRiskFileTypes ".exe"
+          winget install --manifest packaging/winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
           if (-not (Test-Path "$env:LOCALAPPDATA\Halflight\halflight.exe")) { throw "WinGet did not install it" }

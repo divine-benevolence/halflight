@@ -184,6 +184,14 @@ function drawDisplays() {
   if (painted()) buildHouse(rows);
 }
 
+/**
+ * Where things are in the painting. Only painted.css reads these, so nothing
+ * is left behind when the style changes.
+ */
+function place(el, box) {
+  for (const [k, v] of Object.entries(box)) el.style.setProperty(`--${k}`, `${v}px`);
+}
+
 /** One window per display, one storey per row of displays. */
 function buildHouse(rows) {
   painting ??= new Painting($("picture"), (key, level) => panes.get(key)?.el.style.setProperty("--level", level.toFixed(4)));
@@ -216,7 +224,7 @@ function buildHouse(rows) {
     for (const item of items) {
       const top = y + 18 + tall - item.h;
       windows.push({ ...item, x, y: top });
-      Object.assign(panes.get(item.d.key).el.style, { left: `${x}px`, top: `${top}px`, width: `${item.w}px`, height: `${item.h}px` });
+      place(panes.get(item.d.key).el, { x, y: top, w: item.w, h: item.h });
       x += item.w + gap;
     }
     y += tall + 54;
@@ -225,18 +233,18 @@ function buildHouse(rows) {
   const ground = y;
 
   y += 8;
-  $("caption").style.top = `${y + 2}px`;
+  place($("caption"), { y: y + 2 });
   if ($("caption").textContent) y += 58;
   const rope = $("all").hidden ? null : { ...ROPE, y: y + 24 };
   if (rope) {
-    $("all").style.top = `${y}px`;
+    place($("all"), { y });
     y += 50;
   }
-  $("home").querySelector("footer").style.top = `${y + 2}px`;
+  place($("home").querySelector("footer"), { y: y + 2 });
   const height = y + 42;
-  $("home").style.height = `${height}px`;
-  $("sky").style.height = `${ground - 40}px`;
-  $("picture").style.height = `${height}px`;
+  place($("home"), { h: height });
+  place($("sky"), { h: ground - 40 });
+  place($("picture"), { h: height });
   painting.arrange(
     { width: WIDTH, height, storeys, ground, rope },
     windows.map(({ d, x, y, w, h }) => ({
@@ -516,16 +524,27 @@ function draw(next) {
   }
 }
 
-// The window is exactly as tall as its content.
+// The window is exactly as large as its content.
 let height = 0;
 new ResizeObserver(() => {
   const h = Math.ceil($("panel").getBoundingClientRect().height);
   if (h && h !== height) invoke("fit", { height: (height = h) });
 }).observe($("panel"));
 
+// The system can resize it too, for example on a screen with other scaling.
+// Then ask again, a few times at most. Less tall is fine: that is a small
+// screen, and the page scrolls.
+let refits = 0;
+addEventListener("resize", () => {
+  const wrong = Math.abs(innerWidth - WIDTH) > 1 || innerHeight > height + 2;
+  if (!wrong) refits = 0;
+  else if (height && refits++ < 4) setTimeout(() => invoke("fit", { height }), 60);
+});
+
 await listen("state", (e) => draw(e.payload));
 await listen("visible", (e) => {
   visible = e.payload;
+  refits = 0;
   if (visible) view(false);
   else curtain();
 });

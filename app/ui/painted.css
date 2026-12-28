@@ -12,10 +12,10 @@
   --font: 400 14px/1.35 Klee, "Klee One", "Hiragino Maru Gothic ProN", "Segoe Print", system-ui, sans-serif;
 }
 
-[data-style="painted"] #picture { position: absolute; top: 0; left: 0; width: 380px; }
+[data-style="painted"] #picture { position: absolute; top: 0; left: 0; width: 380px; height: var(--h); }
 
-[data-style="painted"] #home { color: #fff; font-weight: 600; }
-[data-style="painted"] #sky { position: absolute; inset: 0 0 auto; }
+[data-style="painted"] #home { height: var(--h); color: #fff; font-weight: 600; }
+[data-style="painted"] #sky { position: absolute; inset: 0 0 auto; height: var(--h); }
 [data-style="painted"] #sky:focus-visible { outline-offset: -4px; }
 
 [data-style="painted"] #home > header { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; padding: 16px 20px 0; pointer-events: none; }
@@ -44,7 +44,7 @@
 [data-style="painted"] input[role="switch"]:checked::after { background: #7fa84e; }
 [data-style="painted"] #settings input[role="switch"] { border-color: var(--ink); }
 
-[data-style="painted"] .pane { position: absolute; cursor: ns-resize; }
+[data-style="painted"] .pane { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); cursor: ns-resize; }
 [data-style="painted"] .face.under { display: none; }
 [data-style="painted"] .face b {
   position: absolute;
@@ -61,11 +61,11 @@
 }
 [data-style="painted"] .face .name { position: absolute; top: calc(100% + 11px); left: 50%; max-width: calc(100% + 12px); transform: translateX(-50%); font-size: 12px; color: var(--wall-ink, #3a2a20); }
 
-[data-style="painted"] #caption { position: absolute; left: 20px; right: 20px; text-align: center; font-size: 13px; line-height: 1.3; text-wrap: balance; text-shadow: 0 0 4px #1d3a1a, 0 0 2px #1d3a1a; }
-[data-style="painted"] #all { position: absolute; left: 12px; right: 12px; height: 46px; }
+[data-style="painted"] #caption { position: absolute; top: var(--y); left: 20px; right: 20px; text-align: center; font-size: 13px; line-height: 1.3; text-wrap: balance; text-shadow: 0 0 4px #1d3a1a, 0 0 2px #1d3a1a; }
+[data-style="painted"] #all { position: absolute; top: var(--y); left: 12px; right: 12px; height: 46px; }
 [data-style="painted"] #all::before { content: "All"; position: absolute; left: 8px; top: 12px; }
 [data-style="painted"] #all::after { content: attr(aria-valuetext); position: absolute; right: 8px; top: 12px; }
-[data-style="painted"] #home footer { position: absolute; left: 12px; right: 12px; }
+[data-style="painted"] #home footer { position: absolute; top: var(--y); left: 12px; right: 12px; }
 [data-style="painted"] #home button:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 [data-style="painted"] #settings { font-weight: 600; }

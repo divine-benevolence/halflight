@@ -16,7 +16,7 @@
   [data-style="plain"] { --back: #111; --ink: #fff; --ink-2: #a8a8a8; --rule: #fff; --well: #333; --bar: #4a4a4a; }
 }
 
-[data-style="plain"] #home { display: flex; flex-direction: column; height: auto !important; }
+[data-style="plain"] #home { display: flex; flex-direction: column; }
 [data-style="plain"] #picture { display: none; }
 
 [data-style="plain"] #home > header { order: -2; display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 12px; }

@@ -21,6 +21,8 @@ const WIDTH: f64 = 380.0;
 /// Where the panel belongs and when it was last dismissed.
 #[derive(Default)]
 struct Panel {
+    /// Height of the content in logical pixels, as the page last reported it.
+    height: Mutex<f64>,
     icon: Mutex<Option<place::Rect>>,
     hidden_at: Mutex<Option<Instant>>,
 }
@@ -78,8 +80,8 @@ fn launch_at_login(app: AppHandle, on: Option<bool>) -> Result<bool, String> {
 
 #[tauri::command]
 fn fit(window: WebviewWindow, panel: State<Panel>, height: f64) {
-    let scale = window.scale_factor().unwrap_or(1.0);
-    settle(&window, &panel, PhysicalSize::new((WIDTH * scale).round() as u32, (height * scale).ceil() as u32));
+    *panel.height.lock().unwrap() = height;
+    settle(&window, &panel);
 }
 
 #[tauri::command]
@@ -96,7 +98,10 @@ fn quit(app: AppHandle) {
 
 /// Sizes the panel and puts it next to the tray icon. With many displays on a
 /// small screen it stops at the screen height and scrolls.
-fn settle(window: &WebviewWindow, panel: &Panel, mut size: PhysicalSize<u32>) {
+///
+/// Screens can have different scaling, so the size is always worked out for the
+/// screen the panel is going to, not for the one it was on.
+fn settle(window: &WebviewWindow, panel: &Panel) {
     let icon = *panel.icon.lock().unwrap();
     let monitor = icon
         .and_then(|i| window.monitor_from_point(i.x + i.w / 2.0, i.y + i.h / 2.0).ok().flatten())
@@ -109,19 +114,22 @@ fn settle(window: &WebviewWindow, panel: &Panel, mut size: PhysicalSize<u32>) {
         w: area.size.width as f64,
         h: area.size.height as f64,
     };
-    let gap = 8.0 * monitor.scale_factor();
-    size.height = size.height.min((area.h - 2.0 * gap).max(1.0) as u32);
-    let _ = window.set_size(size);
-    let (x, y) = place::beside(icon, (size.width as f64, size.height as f64), area, gap, cfg!(target_os = "macos"));
+    let scale = monitor.scale_factor();
+    let gap = 8.0 * scale;
+    let size = place::size((WIDTH, *panel.height.lock().unwrap()), scale, area, gap);
+    let (x, y) = place::beside(icon, size, area, gap, cfg!(target_os = "macos"));
+    // Move first: on arrival Windows resizes the window by the difference in
+    // scaling, and that must not have the last word. Then move again, because
+    // that resize may have shifted it.
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = window.set_size(PhysicalSize::new(size.0 as u32, size.1 as u32));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
 fn present(app: &AppHandle) {
     let Some(window) = app.get_webview_window("panel") else { return };
     app.state::<Engine>().poll();
-    if let Ok(size) = window.outer_size() {
-        settle(&window, &app.state::<Panel>(), size);
-    }
+    settle(&window, &app.state::<Panel>());
     let _ = window.show();
     let _ = window.set_focus();
     // The scene only draws while someone can see it.
@@ -231,7 +239,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .manage(Panel::default())
+        .manage(Panel { height: Mutex::new(460.0), ..Default::default() })
         .invoke_handler(tauri::generate_handler![
             state,
             set_level,

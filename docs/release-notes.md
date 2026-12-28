@@ -1,4 +1,11 @@
-Brightness for every display, in the menu bar on a Mac and in the tray on Windows. This is the first release.
+Brightness for every display, in the menu bar on a Mac and in the tray on Windows.
+
+**Fixed in 0.1.1**
+
+- Switching from the painted to the plain style scattered the bars and hid some displays.
+- With screens of different scaling, the panel could open too large or too small, with an empty strip beside it.
+
+**Download**
 
 | | Download | You need |
 | --- | --- | --- |

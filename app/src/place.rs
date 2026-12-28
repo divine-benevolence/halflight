@@ -8,6 +8,11 @@ pub struct Rect {
     pub h: f64,
 }
 
+/// Size in physical pixels on a screen with this scaling, no taller than fits.
+pub fn size(content: (f64, f64), scale: f64, area: Rect, gap: f64) -> (f64, f64) {
+    ((content.0 * scale).round(), (content.1 * scale).ceil().min(area.h - 2.0 * gap).max(1.0))
+}
+
 /// Top left corner for a panel of `size`. The work area excludes the taskbar
 /// and menu bar. Without an icon it goes to the corner where icons live.
 pub fn beside(icon: Option<Rect>, size: (f64, f64), area: Rect, gap: f64, bar_on_top: bool) -> (f64, f64) {
@@ -28,6 +33,15 @@ mod tests {
     use super::*;
 
     const SIZE: (f64, f64) = (340.0, 400.0);
+
+    #[test]
+    fn size_follows_the_scaling_of_the_screen() {
+        let area = Rect { x: 0.0, y: 0.0, w: 2560.0, h: 1392.0 };
+        assert_eq!(size((380.0, 514.0), 1.0, area, 8.0), (380.0, 514.0));
+        assert_eq!(size((380.0, 514.0), 1.25, area, 10.0), (475.0, 643.0));
+        assert_eq!(size((380.0, 514.0), 1.5, area, 12.0), (570.0, 771.0));
+        assert_eq!(size((380.0, 900.0), 2.0, area, 16.0), (760.0, 1360.0));
+    }
 
     #[test]
     fn hangs_below_a_menu_bar() {
