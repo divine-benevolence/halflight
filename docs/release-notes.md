@@ -6,6 +6,8 @@ Brightness for every display, in the menu bar on a Mac and in the tray on Window
 | **Windows** | `Halflight-windows.exe` | Windows 10 or 11, 64-bit |
 | **Windows, no installer** | `Halflight-windows-portable.zip` | The same. Unpack it anywhere |
 
+If the Mac download isn't in the list below yet, it's still being tested. It appears here as soon as it passes.
+
 **On a Mac**
 
 1. Open the download and drag Halflight to Applications.
