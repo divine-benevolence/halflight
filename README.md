@@ -6,6 +6,18 @@
 
 <p align="center">Brightness for every display, in the menu bar on a Mac and in the tray on Windows.</p>
 
+## Contents
+
+- [What it does](#what-it-does)
+- [Install](#install)
+  - [Option 1: Download a file](#option-1-download-a-file)
+  - [Option 2: Use the command line](#option-2-use-the-command-line)
+- [If a display can't be controlled](#if-a-display-cant-be-controlled)
+- [Privacy](#privacy)
+- [How it works](#how-it-works)
+- [Develop](#develop)
+- [Licence](#licence)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/plain-dark.png">
   <img src="docs/plain.png" width="270" alt="The plain style: one yellow bar with a large number for each display">
@@ -14,6 +26,8 @@
 
 Drag a bar and that display gets brighter. For something with more weather in it, choose the painted style in Settings: every display is a window of a house, and you raise the blinds. Displays that stand above each other become storeys.
 
+## What it does
+
 - **It moves the real backlight.** Halflight never puts a dark layer over the picture. If a display can't be controlled, it says so and tells you why.
 - **It finds displays quickly.** A display is listed as soon as the system knows about it, and is asked again for a few seconds if it is still waking up.
 - **It stays responsive.** Each display is driven separately, so a slow one never holds up the others.
@@ -21,6 +35,15 @@ Drag a bar and that display gets brighter. For something with more weather in it
 - **It can follow the sky**, if you want. Pick your city and brightness follows its sun and clouds, and so does the sky in the painted style. Change one display and it keeps the difference from then on. Drag the graph, or the painted sky, to see how the rest of the day will go.
 
 ## Install
+
+There are two ways, and both give you the same app.
+
+| | Good if you |
+| --- | --- |
+| [**Option 1: Download a file**](#option-1-download-a-file) | want to click through it once |
+| [**Option 2: Use the command line**](#option-2-use-the-command-line) | want to install and update by typing |
+
+### Option 1: Download a file
 
 <table>
   <tr>
@@ -53,7 +76,7 @@ Drag a bar and that display gets brighter. For something with more weather in it
   </tr>
 </table>
 
-### On a Mac
+**On a Mac**
 
 1. Open the download and drag Halflight to Applications.
 2. Open Halflight. macOS blocks it the first time, because Apple hasn't checked this app.
@@ -61,20 +84,18 @@ Drag a bar and that display gets brighter. For something with more weather in it
 
 Look for the half-filled square in the menu bar.
 
-### On Windows
+**On Windows**
 
 1. Open the download. Windows may say it protected your PC, because the app isn't signed: click **More info**, then **Run anyway**.
 2. Follow the installer. It needs no administrator rights.
 
-Look for the yellow and black **H** in the tray. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
+Look for the yellow and black **H** in the tray, next to Wi-Fi and sound. Windows may tuck it behind the **^** arrow; drag it out to keep it in sight.
 
 Can't run installers? [`Halflight-windows-portable.zip`](https://github.com/divine-benevolence/halflight/releases/latest/download/Halflight-windows-portable.zip) needs none: unpack it anywhere and open Halflight.
 
-### From the command line
+### Option 2: Use the command line
 
-Two commands to install, one to update.
-
-**Mac, with [Homebrew](https://brew.sh)**
+**On a Mac,** with [Homebrew](https://brew.sh):
 
 ```bash
 brew tap divine-benevolence/halflight https://github.com/divine-benevolence/halflight
@@ -84,9 +105,9 @@ brew tap divine-benevolence/halflight https://github.com/divine-benevolence/half
 brew install --cask divine-benevolence/halflight/halflight
 ```
 
-macOS still asks for **Open Anyway** the first time, as above. Update with `brew upgrade --cask halflight`, remove with `brew uninstall --cask halflight`.
+macOS still asks for **Open Anyway** the first time, as in option 1.
 
-**Windows, with [Scoop](https://scoop.sh)**
+**On Windows,** with [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add halflight https://github.com/divine-benevolence/halflight
@@ -96,15 +117,37 @@ scoop bucket add halflight https://github.com/divine-benevolence/halflight
 scoop install halflight/halflight
 ```
 
-Update with `scoop update halflight`, remove with `scoop uninstall halflight`.
+**From source,** with Rust. This is the only way that needs Rust: the downloads, Homebrew and Scoop work without it. An app you build yourself isn't blocked by macOS or Windows.
 
-**Either, from source,** with [Rust](https://rustup.rs/). An app you build yourself isn't blocked.
+First check whether you have Rust. The command is the same everywhere:
+
+| System | Where to type it |
+| --- | --- |
+| Mac | Terminal |
+| Windows | PowerShell |
+| Ubuntu | Terminal |
+
+```bash
+cargo --version
+```
+
+If it prints a version, such as `cargo 1.90.0`, you have it. If the command isn't found, install Rust from [rustup.rs](https://rustup.rs/), open a new window and check again. Rust also needs your system's build tools: `xcode-select --install` on a Mac, or the C++ build tools that the Rust installer offers on Windows.
+
+Then build and install Halflight, which takes a few minutes, and start it with `halflight`:
 
 ```bash
 cargo install --git https://github.com/divine-benevolence/halflight halflight
 ```
 
-Then run `halflight`.
+On Ubuntu it runs with simulated displays only for now, and needs the [Tauri system packages](https://tauri.app/start/prerequisites/).
+
+**To update or remove it**
+
+| | Update | Remove |
+| --- | --- | --- |
+| Homebrew | `brew upgrade --cask halflight` | `brew uninstall --cask halflight` |
+| Scoop | `scoop update halflight` | `scoop uninstall halflight` |
+| Rust | the install command again | `cargo uninstall halflight` |
 
 > [!NOTE]
 > This is an early version. Every build is installed and started on a Windows and a Mac machine with simulated displays, but it still needs time on real monitors.
@@ -141,7 +184,7 @@ Detection tends to fail in other tools because they read a monitor's capability 
 
 ## Develop
 
-You need [Rust](https://rustup.rs/), and on Linux the [Tauri system packages](https://tauri.app/start/prerequisites/). Linux runs with simulated displays only.
+You need Rust ([how to check](#option-2-use-the-command-line)), and on Linux the [Tauri system packages](https://tauri.app/start/prerequisites/). Linux runs with simulated displays only.
 
 ```bash
 cargo run -p halflight
