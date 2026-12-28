@@ -43,28 +43,38 @@ jobs:
         run: cargo test -p halflight-core -- --ignored live
       - run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
 
-      # Start the real thing with pretend monitors and take a picture.
+      # Start the real thing with pretend displays, and see whether the panel
+      # shows up on the screen.
       - name: Start the app (Mac)
         if: runner.os == 'macOS'
         run: |
+          screencapture -x before.png
           HALFLIGHT_SIM=1 ./target/release/halflight & pid=$!
-          sleep 8
-          screencapture -x screen.png || true
+          sleep 12
+          screencapture -x screen.png
           kill $pid
+          for f in before screen; do sips -s format bmp $f.png --out $f.bmp > /dev/null; done
+          python3 .github/check_panel.py before.bmp screen.bmp
       - name: Start the app (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Save-Screen($name) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $image.Save("$PWD\$name.png")
+            $image.Save("$PWD\$name.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp)
+          }
+          Save-Screen before
           $env:HALFLIGHT_SIM = "1"
           $app = Start-Process .\target\release\halflight.exe -PassThru
-          Start-Sleep 10
+          Start-Sleep 12
           if ($app.HasExited) { throw "The app stopped with code $($app.ExitCode)" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $image.Save("$PWD\screen.png")
+          Save-Screen screen
           Stop-Process $app
+          python .github/check_panel.py before.bmp screen.bmp
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,6 +82,7 @@ jobs:
           path: ${{ matrix.output }}
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: screenshot-${{ matrix.name }}
           path: screen.png
