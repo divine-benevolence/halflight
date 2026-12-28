@@ -67,10 +67,17 @@ jobs:
       # start it. HALFLIGHT_SIM gives it pretend displays.
       - name: Install and start it
         run: |
-          mkdir disk
-          hdiutil attach -nobrowse -mountpoint disk Halflight-mac.dmg
-          cp -R disk/Halflight.app /Applications/
-          hdiutil detach disk
+          disk="$RUNNER_TEMP/disk"
+          mkdir "$disk"
+          hdiutil attach -nobrowse -readonly -mountpoint "$disk" Halflight-mac.dmg
+          cp -R "$disk/Halflight.app" /Applications/
+          # Ejecting is only tidying up, and these machines sometimes refuse it
+          # or have done it already. It says nothing about the download.
+          for wait in 2 5 10 0; do
+            hdiutil detach "$disk" && break
+            [ $wait = 0 ] && echo "::warning::could not eject the disk image"
+            sleep $wait
+          done
           codesign --verify --deep --strict --verbose /Applications/Halflight.app
           lipo /Applications/Halflight.app/Contents/MacOS/halflight -verify_arch arm64 x86_64
           screencapture -x before.png
