@@ -1,10 +1,12 @@
 name: Build
 
-# Every push is tested and built. Pushing a tag such as v0.1.0 also publishes
+# Every pull request and every change on main is tested and built. Pushing a tag such as v0.1.0 also publishes
 # the downloads as a release, points Homebrew, Scoop and WinGet at it, and
 # then installs it with each of them.
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
