@@ -1,4 +1,10 @@
 //! Puts the panel next to the tray icon without leaving the screen.
+//!
+//! Each system has one unit that means the same on all screens, and everything
+//! here is in that unit: pixels on Windows, points on a Mac. Tauri reports
+//! "physical" positions on both, but on a Mac those are points multiplied by
+//! the scaling of whichever screen they came from, so two of them can't be
+//! compared before that is undone.
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -8,7 +14,45 @@ pub struct Rect {
     pub h: f64,
 }
 
-/// Size in physical pixels on a screen with this scaling, no taller than fits.
+impl Rect {
+    fn contains(&self, (x, y): (f64, f64)) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+
+    fn center(&self) -> (f64, f64) {
+        (self.x + self.w / 2.0, self.y + self.h / 2.0)
+    }
+
+    pub fn divided(&self, by: f64) -> Rect {
+        Rect { x: self.x / by, y: self.y / by, w: self.w / by, h: self.h / by }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Screen {
+    pub bounds: Rect,
+    /// Without the taskbar, menu bar and Dock.
+    pub area: Rect,
+    pub scale: f64,
+}
+
+/// The screen with the icon on it. `None` if there is no icon yet, or its
+/// screen has been unplugged.
+pub fn screen_of(icon: Option<Rect>, screens: &[Screen]) -> Option<Screen> {
+    let at = icon?.center();
+    screens.iter().find(|s| s.bounds.contains(at)).copied()
+}
+
+/// On a Mac: the clicked icon in points. `reported` is multiplied by the
+/// scaling of its screen, and the pointer tells which screen that is. Without
+/// that clue the same numbers can fit two screens.
+pub fn icon_in_points(reported: Rect, pointer: Option<(f64, f64)>, screens: &[Screen]) -> Option<Rect> {
+    let fits = |s: &&Screen| s.bounds.contains(reported.divided(s.scale).center());
+    let under_pointer = screens.iter().filter(|s| pointer.is_some_and(|p| s.bounds.contains(p))).find(fits);
+    under_pointer.or_else(|| screens.iter().find(fits)).map(|s| reported.divided(s.scale))
+}
+
+/// Size on a screen with this scaling, no taller than fits.
 pub fn size(content: (f64, f64), scale: f64, area: Rect, gap: f64) -> (f64, f64) {
     ((content.0 * scale).round(), (content.1 * scale).ceil().min(area.h - 2.0 * gap).max(1.0))
 }
@@ -41,6 +85,57 @@ mod tests {
         assert_eq!(size((380.0, 514.0), 1.25, area, 10.0), (475.0, 643.0));
         assert_eq!(size((380.0, 514.0), 1.5, area, 12.0), (570.0, 771.0));
         assert_eq!(size((380.0, 900.0), 2.0, area, 16.0), (760.0, 1360.0));
+    }
+
+    /// A Retina laptop with two ordinary monitors to its right.
+    fn mac_desk() -> [Screen; 3] {
+        let screen = |x, w, h, scale| Screen {
+            bounds: Rect { x, y: 0.0, w, h },
+            area: Rect { x, y: 30.0, w, h: h - 30.0 },
+            scale,
+        };
+        [screen(0.0, 1512.0, 982.0, 2.0), screen(1512.0, 2560.0, 1440.0, 1.0), screen(4072.0, 2560.0, 1440.0, 1.0)]
+    }
+
+    #[test]
+    fn mac_icon_is_found_on_the_screen_that_was_clicked() {
+        let desk = mac_desk();
+        // At 1200 points on the laptop. Reported as 2400, which would also be
+        // a perfectly good place on the second screen.
+        let on_laptop = Rect { x: 2400.0, y: 0.0, w: 60.0, h: 60.0 };
+        let icon = icon_in_points(on_laptop, Some((1210.0, 12.0)), &desk).unwrap();
+        assert_eq!(icon, Rect { x: 1200.0, y: 0.0, w: 30.0, h: 30.0 });
+        assert_eq!(screen_of(Some(icon), &desk), Some(desk[0]));
+
+        // The same numbers, but clicked in the menu bar of the second screen.
+        let on_second = Rect { x: 2400.0, y: 0.0, w: 30.0, h: 30.0 };
+        let icon = icon_in_points(on_second, Some((2410.0, 12.0)), &desk).unwrap();
+        assert_eq!(icon, on_second);
+        assert_eq!(screen_of(Some(icon), &desk), Some(desk[1]));
+
+        // Opened from the keyboard, with the pointer somewhere else.
+        let on_third = Rect { x: 6000.0, y: 0.0, w: 30.0, h: 30.0 };
+        assert_eq!(icon_in_points(on_third, Some((10.0, 500.0)), &desk), Some(on_third));
+    }
+
+    #[test]
+    fn mac_panel_is_as_large_on_every_screen() {
+        let desk = mac_desk();
+        for (screen, x) in [(desk[0], 1200.0), (desk[1], 3000.0), (desk[2], 6000.0)] {
+            let icon = Some(Rect { x, y: 0.0, w: 30.0, h: 30.0 });
+            assert_eq!(screen_of(icon, &desk), Some(screen));
+            let s = size((380.0, 514.0), 1.0, screen.area, 8.0);
+            assert_eq!(s, (380.0, 514.0));
+            let (px, py) = beside(icon, s, screen.area, 8.0, true);
+            assert_eq!((px, py), (x + 15.0 - 190.0, 38.0));
+        }
+    }
+
+    #[test]
+    fn an_unplugged_screen_is_not_used() {
+        let icon = Some(Rect { x: 6000.0, y: 0.0, w: 30.0, h: 30.0 });
+        assert_eq!(screen_of(icon, &mac_desk()[..2]), None);
+        assert_eq!(screen_of(None, &mac_desk()), None);
     }
 
     #[test]

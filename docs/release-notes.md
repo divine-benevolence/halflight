@@ -1,9 +1,8 @@
 Brightness for every display, in the menu bar on a Mac and in the tray on Windows.
 
-**Fixed in 0.1.1**
+**Fixed in 0.1.2**
 
-- Switching from the painted to the plain style scattered the bars and hid some displays.
-- With screens of different scaling, the panel could open too large or too small, with an empty strip beside it.
+- On a Mac with a Retina screen and an ordinary monitor, the panel opened at half its size and was cut off.
 
 **Download**
 

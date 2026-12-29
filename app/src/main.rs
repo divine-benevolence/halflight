@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Position,
+    RunEvent, Size, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt;
 
@@ -23,6 +23,7 @@ const WIDTH: f64 = 380.0;
 struct Panel {
     /// Height of the content in logical pixels, as the page last reported it.
     height: Mutex<f64>,
+    /// In the units of [`place`].
     icon: Mutex<Option<place::Rect>>,
     hidden_at: Mutex<Option<Instant>>,
 }
@@ -96,34 +97,66 @@ fn quit(app: AppHandle) {
 
 // ---- the panel window -----------------------------------------------------
 
+/// Points, not pixels, are what all screens of a Mac have in common.
+const POINTS: bool = cfg!(target_os = "macos");
+
+fn describe(m: &Monitor) -> place::Screen {
+    let scale = m.scale_factor();
+    let rect = |p: &PhysicalPosition<i32>, s: &PhysicalSize<u32>| {
+        let r = place::Rect { x: p.x as f64, y: p.y as f64, w: s.width as f64, h: s.height as f64 };
+        if POINTS {
+            r.divided(scale)
+        } else {
+            r
+        }
+    };
+    let area = m.work_area();
+    place::Screen { bounds: rect(m.position(), m.size()), area: rect(&area.position, &area.size), scale }
+}
+
+fn screens(window: &WebviewWindow) -> Vec<place::Screen> {
+    window.available_monitors().unwrap_or_default().iter().map(describe).collect()
+}
+
+/// Remembers where the tray icon is, in the units of [`place`].
+fn note_icon(window: &WebviewWindow, panel: &Panel, reported: place::Rect) {
+    let icon = if POINTS {
+        // The pointer is reported in points times the scaling of the main
+        // screen, wherever it is.
+        let main = window.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
+        let pointer = window.cursor_position().ok().map(|p| (p.x / main, p.y / main));
+        place::icon_in_points(reported, pointer, &screens(window))
+    } else {
+        Some(reported)
+    };
+    *panel.icon.lock().unwrap() = icon;
+}
+
 /// Sizes the panel and puts it next to the tray icon. With many displays on a
 /// small screen it stops at the screen height and scrolls.
-///
-/// Screens can have different scaling, so the size is always worked out for the
-/// screen the panel is going to, not for the one it was on.
 fn settle(window: &WebviewWindow, panel: &Panel) {
     let icon = *panel.icon.lock().unwrap();
-    let monitor = icon
-        .and_then(|i| window.monitor_from_point(i.x + i.w / 2.0, i.y + i.h / 2.0).ok().flatten())
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
-    let area = monitor.work_area();
-    let area = place::Rect {
-        x: area.position.x as f64,
-        y: area.position.y as f64,
-        w: area.size.width as f64,
-        h: area.size.height as f64,
+    let on_icon = place::screen_of(icon, &screens(window));
+    let icon = icon.filter(|_| on_icon.is_some());
+    let Some(screen) = on_icon.or_else(|| window.primary_monitor().ok().flatten().as_ref().map(describe)) else {
+        return;
     };
-    let scale = monitor.scale_factor();
+
+    let scale = if POINTS { 1.0 } else { screen.scale };
     let gap = 8.0 * scale;
-    let size = place::size((WIDTH, *panel.height.lock().unwrap()), scale, area, gap);
-    let (x, y) = place::beside(icon, size, area, gap, cfg!(target_os = "macos"));
+    let (w, h) = place::size((WIDTH, *panel.height.lock().unwrap()), scale, screen.area, gap);
+    let (x, y) = place::beside(icon, (w, h), screen.area, gap, POINTS);
+    let (at, size): (Position, Size) = if POINTS {
+        (LogicalPosition::new(x, y).into(), LogicalSize::new(w, h).into())
+    } else {
+        (PhysicalPosition::new(x, y).into(), PhysicalSize::new(w as u32, h as u32).into())
+    };
     // Move first: on arrival Windows resizes the window by the difference in
     // scaling, and that must not have the last word. Then move again, because
     // that resize may have shifted it.
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-    let _ = window.set_size(PhysicalSize::new(size.0 as u32, size.1 as u32));
-    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = window.set_position(at);
+    let _ = window.set_size(size);
+    let _ = window.set_position(at);
 }
 
 fn present(app: &AppHandle) {
@@ -218,8 +251,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let app = tray.app_handle();
                 let p = rect.position.to_physical::<f64>(1.0);
                 let s = rect.size.to_physical::<f64>(1.0);
-                *app.state::<Panel>().icon.lock().unwrap() =
-                    Some(place::Rect { x: p.x, y: p.y, w: s.width, h: s.height });
+                if let Some(window) = app.get_webview_window("panel") {
+                    let reported = place::Rect { x: p.x, y: p.y, w: s.width, h: s.height };
+                    note_icon(&window, &app.state::<Panel>(), reported);
+                }
                 toggle(app);
             }
         })
