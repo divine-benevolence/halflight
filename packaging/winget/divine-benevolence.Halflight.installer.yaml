@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: divine-benevolence.Halflight
-PackageVersion: 0.1.1
+PackageVersion: 0.1.2
 MinimumOSVersion: 10.0.17763.0
 InstallerType: nullsoft
 Scope: user
@@ -11,7 +11,7 @@ Dependencies:
     - PackageIdentifier: Microsoft.EdgeWebView2Runtime
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/divine-benevolence/halflight/releases/download/v0.1.1/Halflight-windows.exe
-    InstallerSha256: 1629D7B9650AA05FFE9E2F2362E873880BB3D81104F095E3AA63489ED95543D4
+    InstallerUrl: https://github.com/divine-benevolence/halflight/releases/download/v0.1.2/Halflight-windows.exe
+    InstallerSha256: CBD2FF55D5C2BC29A8745AC3B77DEED894EC929E362095F8335F0FE735C856EC
 ManifestType: installer
 ManifestVersion: 1.9.0
