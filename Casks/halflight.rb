@@ -2,8 +2,8 @@
 #   brew install --cask divine-benevolence/halflight/halflight
 # The release job updates version and sha256 when a new tag is published.
 cask "halflight" do
-  version "0.1.0"
-  sha256 :no_check
+  version "0.1.1"
+  sha256 "0f2bc57b202c8d442d097068b375ffb964361446f2b7ffafa3534ccf2ed31dd2"
 
   url "https://github.com/divine-benevolence/halflight/releases/download/v#{version}/Halflight-mac.dmg"
   name "Halflight"
