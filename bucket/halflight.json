@@ -1,12 +1,12 @@
 {
-    "version": "0.1.2",
+    "version": "0.2.0",
     "description": "Brightness for every display, in the tray",
     "homepage": "https://github.com/divine-benevolence/halflight",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/divine-benevolence/halflight/releases/download/v0.1.2/Halflight-windows-portable.zip",
-            "hash": "0cc9b4d4811e7e5abb73236d90b80a7172eeb23f6907db99313660aa8922ad2d"
+            "url": "https://github.com/divine-benevolence/halflight/releases/download/v0.2.0/Halflight-windows-portable.zip",
+            "hash": "473459c2126e2272f7b34ed1d588a7f0bb4eb9b83de6ffe07e1545fab75ffbd1"
         }
     },
     "pre_uninstall": "Stop-Process -Name halflight -ErrorAction SilentlyContinue",
