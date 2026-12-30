@@ -8,8 +8,27 @@
 
 <p align="center"><a href="docs/guide.md"><b>New here? Follow the step-by-step guide</b></a></p>
 
+## What's new
+
+<img src="docs/guide/turn-off.png" width="270" align="right" alt="Three displays, each with a power button next to its bar. The third is off">
+
+### Turn monitors off, and back on
+
+Not using one of your monitors? Click the power button next to its brightness bar. The monitor goes to sleep and **saves power**, and its windows move to your other displays. Click again and it's back, at the brightness you left it.
+
+- **One click each way,** for each monitor on its own. No reaching for buttons or cables.
+- **You're never left in the dark.** The last display stays on, and quitting Halflight turns them all back on.
+- **On Windows, and on Macs with Apple silicon.**
+
+[How it works, and what to do if a monitor doesn't wake up](#turning-displays-off)
+
+**Also new in 0.2.0:** choose the colour of the bars, and the icon in the menu bar.
+
+<br clear="right">
+
 ## Contents
 
+- [What's new](#whats-new)
 - [Step-by-step guide](docs/guide.md)
 - [What it does](#what-it-does)
 - [Install](#install)
