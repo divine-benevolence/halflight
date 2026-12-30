@@ -24,6 +24,23 @@ body { background: var(--back); color: var(--ink); font: var(--font); user-selec
 .pane[aria-disabled="true"] { cursor: default; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- turning a display off ---- */
+
+.power { display: grid; place-items: center; padding: 0; }
+.power svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+.power[aria-disabled="true"] svg { animation: wait 0.9s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.25; } }
+
+#warning { position: absolute; z-index: 3; right: 10px; width: 292px; padding: 14px 16px 10px; font-size: 13px; font-weight: 400; color: var(--ink); background: var(--back); border: 2px solid var(--ink); border-radius: var(--corner); }
+#warning::before { content: ""; position: absolute; right: var(--tail); top: -9px; width: 14px; height: 14px; background: inherit; border: solid var(--ink); border-width: 2px 0 0 2px; transform: rotate(45deg); }
+#warning.above::before { top: auto; bottom: -9px; transform: rotate(225deg); }
+#warning strong { font-size: 15px; font-weight: 600; }
+#warning ul { margin: 6px 0 10px; padding-left: 16px; }
+#warning li { margin-top: 4px; text-wrap: pretty; }
+#warning div { display: flex; justify-content: flex-end; gap: 8px; }
+#warning button { padding: 6px 12px; background: var(--well); border-radius: var(--corner); }
+#warning #warning-yes { color: var(--back); background: var(--ink); }
+
 button { font: inherit; color: inherit; background: none; border: 0; padding: 6px 8px; }
 footer { display: flex; justify-content: space-between; }
 
@@ -41,13 +58,27 @@ hr { border: 0; height: 1px; margin: 10px 0; background: var(--rule); }
 #settings footer { margin: 10px -8px 0; color: var(--ink-2); }
 
 #styles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0; border: 0; }
-#styles legend { margin-bottom: 8px; }
+#styles legend { margin-bottom: 8px; padding: 0; }
 #styles label { display: block; }
+#styles .bars { fill: var(--bars, #ffd60a); }
 #styles input { position: absolute; opacity: 0; }
 #styles svg { display: block; width: 100%; margin-bottom: 5px; border-radius: var(--corner); outline: 1px solid var(--rule); }
 #styles label:has(:checked) svg { outline: 3px solid var(--accent); }
 #styles label:has(:checked) { font-weight: 600; }
 #styles label:has(:focus-visible) svg { outline: 3px solid var(--ink); }
+
+.choices { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 0; margin-top: 14px; border: 0; }
+.choices legend { margin-bottom: 8px; padding: 0; }
+.choices label { position: relative; }
+.choices input[type="radio"] { position: absolute; opacity: 0; }
+#icons svg { display: block; width: 46px; height: 40px; padding: 8px 11px; background: var(--well); border-radius: var(--corner); }
+#icons :checked + svg { background: var(--ink); color: var(--back); }
+#colors i { display: block; width: 34px; height: 34px; border-radius: var(--corner); }
+#colors :checked + i { outline: 3px solid var(--ink); outline-offset: 2px; }
+.choices :focus-visible + svg, .choices :focus-visible + i { outline: 2px solid var(--ink); outline-offset: 2px; }
+#hue { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; width: 100%; margin-top: 8px; }
+#hue input { width: 100%; height: 24px; margin: 0; appearance: none; -webkit-appearance: none; background: linear-gradient(90deg, #ff6b6b, #ffd60a, #6ccb5f, #2fc7b5, #4da3ff, #b18cff, #ff7eb6, #ff6b6b) no-repeat 0 50% / 100% 8px; }
+#hue input::-webkit-slider-thumb { -webkit-appearance: none; width: 9px; height: 19px; background: var(--ink); border-radius: var(--corner); }
 
 .range { display: grid; grid-template-columns: 1fr auto; padding: 6px 0 2px; }
 .range output { font-weight: 600; }
@@ -75,4 +106,4 @@ hr { border: 0; height: 1px; margin: 10px 0; background: var(--rule); }
 .place li span { opacity: 0.75; }
 .place p { margin-top: 8px; }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

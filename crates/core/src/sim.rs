@@ -19,6 +19,10 @@ pub struct SimState {
     /// Handles older than this generation fail, as they do on Windows.
     pub generation: u32,
     pub writes: Vec<u16>,
+    /// Turned off by Halflight.
+    pub off: bool,
+    /// Ignores being turned off or on.
+    pub stuck: bool,
 }
 
 impl Default for SimState {
@@ -32,6 +36,8 @@ impl Default for SimState {
             refuses_writes: false,
             generation: 0,
             writes: Vec::new(),
+            off: false,
+            stuck: false,
         }
     }
 }
@@ -56,6 +62,10 @@ impl SimDisplay {
             state: Arc::new(Mutex::new(state)),
             blocked: None,
         }
+    }
+
+    pub fn handle(&self) -> String {
+        format!("{:p}", Arc::as_ptr(&self.state))
     }
 }
 
@@ -108,6 +118,17 @@ impl Sim {
         Self(Arc::new(Mutex::new(displays)))
     }
 
+    fn switch(&self, handle: &str, off: bool) -> Result<()> {
+        let all = self.0.lock().unwrap();
+        let d = all.iter().find(|d| d.handle() == handle).ok_or_else(|| PanelError::new("not connected"))?;
+        let mut s = d.state.lock().unwrap();
+        if s.stuck {
+            return Err(PanelError::new("stuck"));
+        }
+        s.off = off;
+        Ok(())
+    }
+
     pub fn demo() -> Self {
         let make = |key: &str, name: &str, kind, value, delay, (x, w, h)| {
             let mut d =
@@ -136,10 +157,12 @@ impl Backend for Sim {
             .lock()
             .unwrap()
             .iter()
+            .filter(|d| !d.state.lock().unwrap().off)
             .map(|d| Found {
                 key: d.key.clone(),
                 name: d.name.clone(),
                 kind: d.kind,
+                handle: d.handle(),
                 bounds: d.bounds,
                 method: "Simulated",
                 panel: match &d.blocked {
@@ -151,5 +174,17 @@ impl Backend for Sim {
                 },
             })
             .collect())
+    }
+
+    fn can_switch(&self) -> bool {
+        true
+    }
+
+    fn turn_off(&mut self, handle: &str) -> Result<()> {
+        self.switch(handle, true)
+    }
+
+    fn turn_on(&mut self, handle: &str) -> Result<()> {
+        self.switch(handle, false)
     }
 }

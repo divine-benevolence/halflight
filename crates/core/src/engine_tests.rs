@@ -13,6 +13,7 @@ fn config() -> Config {
         debounce: MS(5),
         retry: MS(400),
         tick: MS(20),
+        rescue: MS(100),
     }
 }
 
@@ -218,7 +219,7 @@ fn automatic_learns_a_preference_per_display() {
     wait_for("manual level", || sb.lock().unwrap().value == 20);
     e.update(Patch { day: Some(80), night: Some(80), ..Default::default() });
     wait_for("both follow", || sa.lock().unwrap().value == 80 && sb.lock().unwrap().value == 40);
-    e.flush();
+    e.stop();
     assert_eq!(Settings::load(&path).displays["B"].trim, -0.5);
     let _ = std::fs::remove_file(path);
 }
@@ -260,7 +261,7 @@ fn coarse_monitors_do_not_look_like_a_changed_preference() {
         e.poll();
         thread::sleep(MS(20));
     }
-    e.flush();
+    e.stop();
     assert!(Settings::load(&path).displays.is_empty(), "learned a preference nobody expressed");
     let _ = std::fs::remove_file(path);
 }
@@ -309,7 +310,139 @@ fn a_late_answer_is_not_taken_for_a_wish() {
     set.displays.insert("A".into(), Remembered { name: "A".into(), level: 30, trim: 0.0 });
     let (e, path) = start_with(&sim, set, "late");
     wait_for("restored level", || s.lock().unwrap().value == 30);
-    e.flush();
+    e.stop();
     assert_eq!(Settings::load(&path).displays["A"].level, 30);
     let _ = std::fs::remove_file(path);
+}
+
+// ---- turning displays off and on ------------------------------------------
+
+fn pair() -> (Sim, Arc<Mutex<SimState>>, Arc<Mutex<SimState>>) {
+    let a = SimDisplay::new("A", SimState::default());
+    let b = SimDisplay::new("B", SimState::default());
+    let (sa, sb) = (a.state.clone(), b.state.clone());
+    (Sim::new(vec![a, b]), sa, sb)
+}
+
+fn status(e: &Engine, key: &str) -> Status {
+    view(e, key).status
+}
+
+#[test]
+fn a_display_goes_off_stays_listed_and_returns_at_its_level() {
+    let (sim, _, sb) = pair();
+    let e = start(&sim);
+    ready(&e, "A");
+    ready(&e, "B");
+    e.set_level("B", 30);
+    wait_for("write", || sb.lock().unwrap().value == 30);
+    e.set_power("B", false);
+    assert!(view(&e, "B").switching);
+    wait_for("off", || status(&e, "B") == Status::Off && !view(&e, "B").switching);
+    assert!(sb.lock().unwrap().off);
+    assert_eq!((view(&e, "B").level, e.snapshot().displays.len()), (None, 2));
+    e.set_all(80); // must not reach it, nor change what is remembered
+    sb.lock().unwrap().value = 100; // forgot its level meanwhile
+    e.set_power("B", true);
+    ready(&e, "B");
+    wait_for("old level", || sb.lock().unwrap().value == 30);
+}
+
+#[test]
+fn the_last_display_stays_on() {
+    let (sim, sa, _) = pair();
+    let e = start(&sim);
+    ready(&e, "A");
+    ready(&e, "B");
+    e.set_power("B", false);
+    e.set_power("A", false);
+    wait_for("refusal", || view(&e, "A").note.as_deref() == Some(LAST_ONE));
+    assert!(!sa.lock().unwrap().off);
+    assert_eq!(status(&e, "B"), Status::Off);
+}
+
+#[test]
+fn unplugging_the_last_lit_display_brings_the_others_back() {
+    let (sim, _, sb) = pair();
+    let e = start(&sim);
+    ready(&e, "B");
+    e.set_power("B", false);
+    wait_for("off", || status(&e, "B") == Status::Off);
+    sim.0.lock().unwrap().remove(0);
+    e.displays_changed();
+    wait_for("rescue", || !sb.lock().unwrap().off);
+    ready(&e, "B");
+}
+
+#[test]
+fn says_so_when_a_display_does_not_go_off_or_come_back() {
+    let (sim, _, sb) = pair();
+    let e = start(&sim);
+    ready(&e, "B");
+    sb.lock().unwrap().stuck = true;
+    e.set_power("B", false);
+    wait_for("note", || view(&e, "B").note.as_deref() == Some(STAYED_ON));
+    assert_eq!(status(&e, "B"), Status::Ready);
+
+    sb.lock().unwrap().stuck = false;
+    e.set_power("B", false);
+    wait_for("off", || status(&e, "B") == Status::Off);
+    sb.lock().unwrap().stuck = true;
+    e.set_power("B", true);
+    wait_for("note", || view(&e, "B").note.as_deref() == Some(STAYED_OFF));
+    // Plugged in again, which works without our help.
+    sb.lock().unwrap().off = false;
+    e.displays_changed();
+    ready(&e, "B");
+}
+
+#[test]
+fn a_display_that_is_gone_for_good_can_be_cleared() {
+    let (sim, _, _) = pair();
+    let e = start(&sim);
+    ready(&e, "B");
+    e.set_power("B", false);
+    wait_for("off", || status(&e, "B") == Status::Off);
+    sim.0.lock().unwrap().remove(1);
+    e.set_power("B", true);
+    wait_for("note", || view(&e, "B").note.is_some());
+    e.rescan();
+    wait_for("cleared", || e.snapshot().displays.len() == 1);
+}
+
+#[test]
+fn stopping_turns_everything_on() {
+    let (sim, _, sb) = pair();
+    let (e, path) = start_with(&sim, Settings::default(), "stop");
+    ready(&e, "B");
+    e.set_power("B", false);
+    wait_for("off", || status(&e, "B") == Status::Off);
+    assert_eq!(Settings::load(&path).off.len(), 1, "written before it happens");
+    e.stop();
+    assert!(!sb.lock().unwrap().off);
+    assert!(Settings::load(&path).off.is_empty());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_crash_leaves_no_display_off() {
+    let (sim, _, sb) = pair();
+    sb.lock().unwrap().off = true;
+    let handle = sim.0.lock().unwrap()[1].handle();
+    let set = Settings { off: [(handle, "B".to_string())].into(), ..Default::default() };
+    let (e, path) = start_with(&sim, set, "crash");
+    ready(&e, "B");
+    assert!(!sb.lock().unwrap().off);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn only_real_colours_are_kept() {
+    let (sim, _) = one(SimState::default());
+    let e = start(&sim);
+    let paint = |c: &str| e.update(Patch { color: Some(c.into()), ..Default::default() });
+    paint("#30a46c");
+    paint("red; }");
+    paint("#12345é");
+    assert_eq!(e.snapshot().color, "#30a46c");
 }

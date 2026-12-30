@@ -23,25 +23,52 @@ pub enum Style {
     Painted,
 }
 
+/// The picture in the menu bar or tray.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Icon {
+    #[default]
+    Halflight,
+    Sun,
+    Moon,
+    Bulb,
+    Contrast,
+    Display,
+}
+
+pub const YELLOW: &str = "#ffd60a";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub style: Style,
+    pub icon: Icon,
+    /// Of the bars, as `#rrggbb`.
+    pub color: String,
     pub auto: AutoSettings,
     pub place: Option<Place>,
     /// Put a display back to its last level when it is connected again.
     pub restore: bool,
     pub displays: BTreeMap<String, Remembered>,
+    /// The risks of turning a display off were explained.
+    pub off_explained: bool,
+    /// Displays turned off right now, handle to name. If Halflight didn't get
+    /// to turn them on when it stopped, it does so at the next start.
+    pub off: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             style: Style::default(),
+            icon: Icon::default(),
+            color: YELLOW.into(),
             auto: AutoSettings::default(),
             place: None,
             restore: true,
             displays: BTreeMap::new(),
+            off_explained: false,
+            off: BTreeMap::new(),
         }
     }
 }
@@ -87,6 +114,7 @@ mod tests {
         std::fs::write(&path, r#"{"auto":{"on":true}}"#).unwrap();
         let partial = Settings::load(&path);
         assert!(partial.auto.on && partial.restore && partial.auto.day == 85);
+        assert_eq!((partial.icon, partial.color.as_str()), (Icon::Halflight, YELLOW));
 
         std::fs::write(&path, "{ nope").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());

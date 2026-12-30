@@ -44,7 +44,12 @@
 [data-style="painted"] input[role="switch"]:checked::after { background: #7fa84e; }
 [data-style="painted"] #settings input[role="switch"] { border-color: var(--ink); }
 
-[data-style="painted"] .pane { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); cursor: ns-resize; }
+[data-style="painted"] .slot { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); }
+[data-style="painted"] .pane { height: 100%; cursor: ns-resize; }
+[data-style="painted"] .power { position: absolute; top: -11px; right: -11px; width: 24px; height: 24px; color: #3a2a20; background: #fff8e6; border-radius: 50%; }
+[data-style="painted"] .power svg { width: 13px; height: 13px; stroke-width: 2; }
+[data-style="painted"] .power:hover { background: #ffd873; }
+[data-style="painted"] .slot.off .power { color: #fff8e6; background: #3a2a20; }
 [data-style="painted"] .face.under { display: none; }
 [data-style="painted"] .face b {
   position: absolute;
@@ -68,6 +73,7 @@
 [data-style="painted"] #home footer { position: absolute; top: var(--y); left: 12px; right: 12px; }
 [data-style="painted"] #home button:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+[data-style="painted"] #colors { display: none; } /* a house has its own colours */
 [data-style="painted"] #settings { font-weight: 600; }
 [data-style="painted"] #settings small { font-weight: 400; }
 [data-style="painted"] .quiet { border-radius: 6px 8px 7px 9px; }

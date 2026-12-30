@@ -39,7 +39,7 @@
       <legend>Style</legend>
       <label><input type="radio" name="style" value="plain">
         <svg viewBox="0 0 96 56" aria-hidden="true">
-          <path fill="#111" d="M0 0h96v56H0z"/><path fill="#ffd60a" d="M0 0h60v18H0zm0 19h38v18H0zm0 19h82v18H0z"/>
+          <path fill="#111" d="M0 0h96v56H0z"/><path class="bars" d="M0 0h60v18H0zm0 19h38v18H0zm0 19h82v18H0z"/>
         </svg>Plain</label>
       <label><input type="radio" name="style" value="painted">
         <svg viewBox="0 0 96 56" aria-hidden="true">
@@ -47,6 +47,33 @@
           <path fill="#7da653" d="M0 38q30-8 96-2v20H0z"/><path fill="#efe2c4" d="M18 27h32v18H18z"/><path fill="#557687" d="m22 16h24l8 11H14z"/>
           <path fill="#f0b458" d="M23 32h9v8h-9zm13 0h9v8h-9z"/>
         </svg>Painted</label>
+    </fieldset>
+    <fieldset id="colors" class="choices">
+      <legend>Colour of the bars</legend>
+      <label title="Yellow"><input type="radio" name="color" value="#ffd60a" aria-label="Yellow"><i></i></label>
+      <label title="Orange"><input type="radio" name="color" value="#ff9f0a" aria-label="Orange"><i></i></label>
+      <label title="Coral"><input type="radio" name="color" value="#ff6b5e" aria-label="Coral"><i></i></label>
+      <label title="Pink"><input type="radio" name="color" value="#ff7eb6" aria-label="Pink"><i></i></label>
+      <label title="Violet"><input type="radio" name="color" value="#b18cff" aria-label="Violet"><i></i></label>
+      <label title="Blue"><input type="radio" name="color" value="#4da3ff" aria-label="Blue"><i></i></label>
+      <label title="Teal"><input type="radio" name="color" value="#2fc7b5" aria-label="Teal"><i></i></label>
+      <label title="Green"><input type="radio" name="color" value="#6ccb5f" aria-label="Green"><i></i></label>
+      <label id="hue">Any other<input type="range" min="0" max="359" aria-label="Any other colour"></label>
+    </fieldset>
+    <fieldset id="icons" class="choices">
+      <legend>Icon in the menu bar</legend>
+      <label title="Halflight"><input type="radio" name="icon" value="halflight" aria-label="Halflight">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 3h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm4 2v12h4a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/></svg></label>
+      <label title="Sun"><input type="radio" name="icon" value="sun" aria-label="Sun">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="4.4" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M17.90 11.00 20.00 11.00M15.88 15.88 17.36 17.36M11.00 17.90 11.00 20.00M6.12 15.88 4.64 17.36M4.10 11.00 2.00 11.00M6.12 6.12 4.64 4.64M11.00 4.10 11.00 2.00M15.88 6.12 17.36 4.64"/></svg></label>
+      <label title="Moon"><input type="radio" name="icon" value="moon" aria-label="Moon">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M18.6 13.2A8 8 0 1 1 8.8 3.4a6.4 6.4 0 0 0 9.8 9.8z"/></svg></label>
+      <label title="Bulb"><input type="radio" name="icon" value="bulb" aria-label="Bulb">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M11 2.2a6 6 0 0 0-3.4 10.95c.55.4.9 1 .9 1.65v.4h5v-.4c0-.65.35-1.25.9-1.65A6 6 0 0 0 11 2.2zM8.5 16.4h5v1.2a2.5 2.2 0 0 1-5 0z"/></svg></label>
+      <label title="Contrast"><input type="radio" name="icon" value="contrast" aria-label="Contrast">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="7.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M11 3.4a7.6 7.6 0 0 1 0 15.2z"/></svg></label>
+      <label title="Display"><input type="radio" name="icon" value="display" aria-label="Display">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 4.2h16v10.6H3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M11 15v3M7.4 18.4h7.2"/></svg></label>
     </fieldset>
     <hr>
     <div class="row">
@@ -82,9 +109,26 @@
 <!-- Two copies of the words: the plain style shows one on the light part of a
      row and the other on the dark part. -->
 <template id="pane-template">
-  <div class="pane" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
-    <div class="face over" aria-hidden="true"><b></b><span class="name"></span></div>
-    <div class="face under" aria-hidden="true"><b></b><span class="name"></span></div>
+  <div class="slot">
+    <div class="pane" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
+      <div class="face over" aria-hidden="true"><b></b><span class="name"></span></div>
+      <div class="face under" aria-hidden="true"><b></b><span class="name"></span></div>
+    </div>
+    <button class="power" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v6M4.6 3.9a5.4 5.4 0 1 0 6.8 0"/></svg>
+    </button>
+  </div>
+</template>
+
+<template id="warning-template">
+  <div id="warning" role="alertdialog" aria-labelledby="warning-title" aria-describedby="warning-text">
+    <strong id="warning-title"></strong>
+    <ul id="warning-text">
+      <li>Its windows move to your other displays.</li>
+      <li>Some monitors are slow to wake, or need their power button or cable to come back.</li>
+      <li>If you unplug the others, it turns on by itself. It also does when you quit Halflight.</li>
+    </ul>
+    <div><button id="warning-no">Keep it on</button><button id="warning-yes">Turn it off</button></div>
   </div>
 </template>
 

@@ -18,7 +18,7 @@ mod other {
     use halflight_core::panel::{Backend, Found, Result};
 
     #[derive(Default)]
-    pub struct Native;
+    pub struct Native {}
 
     impl Backend for Native {
         fn enumerate(&mut self) -> Result<Vec<Found>> {

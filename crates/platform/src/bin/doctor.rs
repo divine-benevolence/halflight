@@ -4,7 +4,7 @@
 //!     halflight-doctor            list displays and read them three times
 //!     halflight-doctor 40         also set every display to 40 %
 
-use halflight_core::panel::{dedupe_keys, Backend, Raw};
+use halflight_core::panel::{assign_keys, Backend, KnownKeys, Raw};
 use halflight_platform::Native;
 use std::time::Instant;
 
@@ -19,15 +19,17 @@ fn main() {
     println!("halflight {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
 
     let t = Instant::now();
-    let mut found = match Native.enumerate() {
+    let mut native = Native::default();
+    let mut found = match native.enumerate() {
         Ok(f) => f,
         Err(e) => {
             eprintln!("cannot list displays: {e}");
             std::process::exit(1);
         }
     };
-    dedupe_keys(&mut found);
+    assign_keys(&mut found, &mut KnownKeys::new(), &[]);
     println!("{} display(s), listed in {:?}", found.len(), t.elapsed());
+    println!("turning displays off: {}", if native.can_switch() { "possible" } else { "not possible here" });
 
     for d in found {
         println!("\n{}\n  id      {}\n  control {}", d.name, d.key, d.method);

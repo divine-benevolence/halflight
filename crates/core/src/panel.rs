@@ -2,6 +2,7 @@
 //! and write the brightness of each one.
 
 use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 /// A brightness reading in the display's own units, `0..=max`.
@@ -69,6 +70,9 @@ pub struct Found {
     pub key: String,
     pub name: String,
     pub kind: Kind,
+    /// What the system calls it. Tells identical displays apart while they
+    /// stay connected, and is what [`Backend::turn_off`] takes.
+    pub handle: String,
     /// Place on the desktop, in whatever unit the system uses.
     pub bounds: Option<Bounds>,
     /// How brightness is controlled, for diagnostics ("DDC/CI", "WMI", ...).
@@ -80,19 +84,52 @@ pub struct Found {
 pub trait Backend: Send + 'static {
     /// Must return quickly and must not talk to the monitors themselves:
     /// a display shows up in the UI before it has answered anything.
+    /// Displays that are turned off are left out.
     fn enumerate(&mut self) -> Result<Vec<Found>>;
+
+    /// Whether displays can be turned off and on here at all.
+    fn can_switch(&self) -> bool {
+        false
+    }
+
+    /// Takes a display off the desktop, so that it gets no picture and goes
+    /// to sleep. Returns once that has happened.
+    fn turn_off(&mut self, _handle: &str) -> Result<()> {
+        Err(PanelError::new("not possible on this system"))
+    }
+
+    /// Undoes [`Backend::turn_off`], also for a display that was turned off
+    /// before a restart of Halflight. Fine if the display is on already.
+    fn turn_on(&mut self, _handle: &str) -> Result<()> {
+        Err(PanelError::new("not possible on this system"))
+    }
 }
 
+/// Which key went to which display, by handle.
+pub type KnownKeys = HashMap<String, String>;
+
 /// Two identical monitors without serial numbers would share a key. Give the
-/// later ones a suffix, in the (stable) order the platform reports them.
-pub fn dedupe_keys(found: &mut [Found]) {
-    let mut seen = std::collections::HashMap::<String, u32>::new();
+/// later ones a suffix, in the order the platform reports them. A display
+/// keeps the key it had, and `reserved` keys belong to displays that are
+/// turned off: their twins must not inherit them.
+pub fn assign_keys(found: &mut [Found], known: &mut KnownKeys, reserved: &[String]) {
+    let numbered = |base: &str, n: u32| if n == 1 { base.to_string() } else { format!("{base}#{n}") };
+    let mut taken: HashSet<String> = reserved.iter().cloned().collect();
+    let mut open = Vec::new();
     for f in found {
-        let n = seen.entry(f.key.clone()).or_default();
-        *n += 1;
-        if *n > 1 {
-            f.key = format!("{}#{}", f.key, n);
+        let same = |k: &&String| k.strip_prefix(&f.key).is_some_and(|rest| rest.is_empty() || rest.starts_with('#'));
+        match known.get(&f.handle).filter(same).filter(|k| !taken.contains(*k)) {
+            Some(key) => {
+                f.key = key.clone();
+                taken.insert(key.clone());
+            }
+            None => open.push(f),
         }
+    }
+    for f in open {
+        f.key = (1..).map(|n| numbered(&f.key, n)).find(|k| !taken.contains(k)).unwrap();
+        taken.insert(f.key.clone());
+        known.insert(f.handle.clone(), f.key.clone());
     }
 }
 
@@ -119,17 +156,33 @@ mod tests {
 
     #[test]
     fn identical_displays_get_distinct_keys() {
-        let make = || Found {
+        let mut known = KnownKeys::new();
+        assert_eq!(keys(&["a", "b", "c"], &mut known, &[]), ["DEL-1", "DEL-1#2", "DEL-1#3"]);
+    }
+
+    fn keys(handles: &[&str], known: &mut KnownKeys, reserved: &[&str]) -> Vec<String> {
+        let make = |handle: &&str| Found {
             key: "DEL-1".into(),
             name: String::new(),
             kind: Kind::External,
+            handle: handle.to_string(),
             bounds: None,
             method: "",
             panel: Err(String::new()),
         };
-        let mut all = vec![make(), make(), make()];
-        dedupe_keys(&mut all);
-        let keys: Vec<_> = all.iter().map(|f| f.key.as_str()).collect();
-        assert_eq!(keys, ["DEL-1", "DEL-1#2", "DEL-1#3"]);
+        let mut all: Vec<_> = handles.iter().map(make).collect();
+        let reserved: Vec<_> = reserved.iter().map(|r| r.to_string()).collect();
+        assign_keys(&mut all, known, &reserved);
+        all.into_iter().map(|f| f.key).collect()
+    }
+
+    #[test]
+    fn a_twin_does_not_take_over_the_key_of_a_display_that_is_off() {
+        let mut known = KnownKeys::new();
+        keys(&["a", "b"], &mut known, &[]);
+        assert_eq!(keys(&["b"], &mut known, &["DEL-1"]), ["DEL-1#2"]);
+        assert_eq!(keys(&["new", "b"], &mut known, &["DEL-1"]), ["DEL-1#3", "DEL-1#2"]);
+        // Back again, and listed in another order.
+        assert_eq!(keys(&["b", "a"], &mut known, &[]), ["DEL-1#2", "DEL-1"]);
     }
 }

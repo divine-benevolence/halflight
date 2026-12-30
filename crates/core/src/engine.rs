@@ -8,11 +8,13 @@
 //! * a display is listed as soon as the system knows about it, then probed;
 //! * while a slider moves only the newest position is sent, never a backlog;
 //! * after the last write the level is read back, so the slider shows what
-//!   the display really did.
+//!   the display really did;
+//! * a display that is turned off can always be turned on again: the last one
+//!   stays on, and all come back when no other is left or Halflight stops.
 
 use crate::auto::{self, AutoSettings, Day, Place};
-use crate::panel::{dedupe_keys, Backend, Bounds, Found, Kind, Panel, Raw};
-use crate::store::{Remembered, Settings, Style};
+use crate::panel::{assign_keys, Backend, Bounds, Found, Kind, KnownKeys, Panel, Raw};
+use crate::store::{Icon, Remembered, Settings, Style};
 use crate::weather::{Client, Forecast};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -25,6 +27,13 @@ const NOT_ANSWERING: &str = "This display isn't answering yet. You can still try
 const UNREACHABLE: &str =
     "Brightness commands don't reach this display. Turn on DDC/CI in its own menu, or try another cable, port or dock.";
 const REFUSED: &str = "The display chose this level itself. HDR, eco or dynamic contrast mode often locks brightness.";
+const LAST_ONE: &str = "This is the only display that's on, so it stays on.";
+const STAYED_ON: &str =
+    "This display couldn't be turned off. Disconnecting it in the system's display settings may work.";
+const STAYED_OFF: &str = "This display didn't come back. If it's connected, unplug its cable and plug it in again. \
+                          If not, press Look for displays to take it off the list.";
+/// Attempts to bring displays back when none is left.
+const RESCUES: u8 = 3;
 
 pub struct Config {
     pub settings_path: Option<PathBuf>,
@@ -41,6 +50,8 @@ pub struct Config {
     /// again in the background.
     pub retry: Duration,
     pub tick: Duration,
+    /// How long no display may be left before those turned off come back.
+    pub rescue: Duration,
 }
 
 impl Default for Config {
@@ -55,6 +66,7 @@ impl Default for Config {
             debounce: ms(120),
             retry: ms(120_000),
             tick: ms(10_000),
+            rescue: ms(1500),
         }
     }
 }
@@ -69,6 +81,8 @@ pub enum Status {
     Silent,
     /// No hardware control. Halflight says so instead of faking it.
     Unsupported,
+    /// Connected, and turned off by Halflight.
+    Off,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,6 +97,8 @@ pub struct DisplayView {
     pub note: Option<String>,
     /// Learned difference from the automatic level.
     pub trim: f64,
+    /// Being turned off or on at this moment.
+    pub switching: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -101,6 +117,11 @@ pub struct Snapshot {
     pub displays: Vec<DisplayView>,
     pub scanned: bool,
     pub style: Style,
+    pub icon: Icon,
+    pub color: String,
+    /// Displays can be turned off on this system.
+    pub can_switch: bool,
+    pub off_explained: bool,
     pub restore: bool,
     pub auto: AutoView,
 }
@@ -116,10 +137,15 @@ pub struct Patch {
     pub place: Option<Place>,
     pub restore: Option<bool>,
     pub style: Option<Style>,
+    pub icon: Option<Icon>,
+    /// `#rrggbb`; anything else is ignored.
+    pub color: Option<String>,
+    pub off_explained: Option<bool>,
 }
 
 struct Display {
     key: String,
+    handle: String,
     name: String,
     kind: Kind,
     bounds: Option<Bounds>,
@@ -175,9 +201,29 @@ struct Sky {
     failed: bool,
 }
 
+/// A display that Halflight turned off.
+struct Off {
+    key: String,
+    handle: String,
+    name: String,
+    kind: Kind,
+    bounds: Option<Bounds>,
+    method: &'static str,
+    note: Option<String>,
+    /// Listed by the system again since then, for whatever reason. Changing
+    /// the configuration makes displays come and go for a moment, so only one
+    /// that stays counts as turned on.
+    back: Option<Instant>,
+}
+
 struct State {
     settings: Settings,
     displays: Vec<Display>,
+    off: Vec<Off>,
+    known: KnownKeys,
+    /// Keys of displays being turned off or on.
+    switching: Vec<String>,
+    can_switch: bool,
     scanned: bool,
     group: Option<Group>,
     sky: Sky,
@@ -188,6 +234,12 @@ struct State {
 enum Scan {
     Now,
     WithFollowUps,
+    Switch {
+        key: String,
+        on: bool,
+    },
+    /// Turns everything on, and says when that is done.
+    AllOn(Option<Sender<()>>),
 }
 
 enum Tick {
@@ -225,6 +277,10 @@ impl Engine {
             state: Mutex::new(State {
                 settings,
                 displays: Vec::new(),
+                off: Vec::new(),
+                known: KnownKeys::new(),
+                switching: Vec::new(),
+                can_switch: backend.can_switch(),
                 scanned: false,
                 group: None,
                 sky: Sky::default(),
@@ -261,8 +317,20 @@ impl Engine {
         let _ = self.0.scans.send(Scan::WithFollowUps);
     }
 
-    /// Full rescan on request.
+    /// Full rescan on request. Also forgets displays that were turned off and
+    /// didn't come back.
     pub fn rescan(&self) {
+        {
+            let mut s = self.0.lock();
+            let State { off, settings, .. } = &mut *s;
+            off.retain(|o| {
+                if o.note.is_some() {
+                    settings.off.remove(&o.handle);
+                }
+                o.note.is_none()
+            });
+        }
+        self.0.save_soon();
         let _ = self.0.scans.send(Scan::Now);
     }
 
@@ -277,6 +345,25 @@ impl Engine {
         self.0.lock().set_by_user(key, level.min(100));
         self.0.changed();
         self.0.save_soon();
+    }
+
+    /// Turns a display off, or on again. Takes a second or more; the snapshots
+    /// tell how it went.
+    pub fn set_power(&self, key: &str, on: bool) {
+        {
+            let mut s = self.0.lock();
+            if !s.can_switch || s.switching.iter().any(|k| k == key) {
+                return;
+            }
+            s.switching.push(key.into());
+        }
+        self.0.changed();
+        let _ = self.0.scans.send(Scan::Switch { key: key.into(), on });
+    }
+
+    /// Turns on every display that was turned off.
+    pub fn all_on(&self) {
+        let _ = self.0.scans.send(Scan::AllOn(None));
     }
 
     pub fn set_all(&self, level: u8) {
@@ -328,6 +415,15 @@ impl Engine {
             if let Some(v) = p.style {
                 set.style = v;
             }
+            if let Some(v) = p.icon {
+                set.icon = v;
+            }
+            if let Some(v) = p.color.filter(|c| is_color(c)) {
+                set.color = v;
+            }
+            if let Some(v) = p.off_explained {
+                set.off_explained = v;
+            }
             if let Some(v) = p.restore {
                 set.restore = v;
             }
@@ -364,10 +460,20 @@ impl Engine {
         self.0.config.weather.clone()
     }
 
-    /// Write settings now, before quitting.
-    pub fn flush(&self) {
+    /// Turn on what was turned off and write the settings, before quitting.
+    pub fn stop(&self) {
+        if !self.0.lock().off.is_empty() {
+            let (done, wait) = channel();
+            let _ = self.0.scans.send(Scan::AllOn(Some(done)));
+            // What isn't back by then gets another chance at the next start.
+            let _ = wait.recv_timeout(Duration::from_secs(12));
+        }
         self.0.save();
     }
+}
+
+fn is_color(c: &str) -> bool {
+    c.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
@@ -398,6 +504,11 @@ impl State {
         self.displays.iter_mut().find(|d| d.key == key)
     }
 
+    fn forget_off(&mut self, handle: &str) {
+        self.off.retain(|o| o.handle != handle);
+        self.settings.off.remove(handle);
+    }
+
     fn remember(&mut self, key: &str, level: u8) {
         let auto = self.auto_level;
         let Some(name) = self.display(key).map(|d| d.name.clone()) else { return };
@@ -425,6 +536,19 @@ impl State {
     fn snapshot(&self) -> Snapshot {
         let set = &self.settings;
         let sky_wanted = set.auto.on && set.auto.use_weather;
+        let switching = |key: &String| self.switching.contains(key);
+        let off = self.off.iter().filter(|o| o.back.is_none()).map(|o| DisplayView {
+            key: o.key.clone(),
+            name: o.name.clone(),
+            kind: o.kind,
+            bounds: o.bounds,
+            method: o.method,
+            status: Status::Off,
+            level: None,
+            note: o.note.clone(),
+            trim: 0.0,
+            switching: switching(&o.key),
+        });
         Snapshot {
             displays: self
                 .displays
@@ -439,10 +563,16 @@ impl State {
                     level: d.level,
                     note: d.note.clone(),
                     trim: set.displays.get(&d.key).map_or(0.0, |r| r.trim),
+                    switching: switching(&d.key),
                 })
+                .chain(off)
                 .collect(),
             scanned: self.scanned,
             style: set.style,
+            icon: set.icon,
+            color: set.color.clone(),
+            can_switch: self.can_switch,
+            off_explained: set.off_explained,
             restore: set.restore,
             auto: AutoView {
                 settings: set.auto.clone(),
@@ -490,6 +620,9 @@ impl Inner {
     fn scan_loop(self: Arc<Self>, mut backend: impl Backend, requests: Receiver<Scan>) {
         let mut due: Vec<Instant> = Vec::new();
         let mut failures = 0u32;
+        // Since when no display is left, and what was done about it.
+        let mut dark: Option<(Instant, u8)> = None;
+        self.turn_on_leftovers(&mut backend);
         loop {
             let next = due.iter().min().copied();
             let request = match next {
@@ -508,6 +641,25 @@ impl Inner {
                     due.extend(self.config.follow_ups.iter().map(|d| now + *d));
                     continue;
                 }
+                Ok(Scan::Switch { key, on }) => {
+                    if on {
+                        self.turn_on(&mut backend, &key);
+                    } else {
+                        self.turn_off(&mut backend, &key);
+                    }
+                    self.lock().switching.retain(|k| *k != key);
+                    due.push(Instant::now());
+                    due.extend(self.config.follow_ups.iter().map(|d| Instant::now() + *d));
+                    continue;
+                }
+                Ok(Scan::AllOn(done)) => {
+                    self.turn_all_on(&mut backend);
+                    if let Some(done) = done {
+                        let _ = done.send(());
+                    }
+                    due.push(Instant::now());
+                    continue;
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => due.retain(|t| *t > now),
             }
@@ -515,9 +667,26 @@ impl Inner {
             match backend.enumerate() {
                 Ok(mut found) => {
                     failures = 0;
-                    dedupe_keys(&mut found);
+                    self.name_keys(&mut found);
                     log::info!("found {} display(s) in {:?}", found.len(), started.elapsed());
+                    let none = found.is_empty();
                     self.adopt(found);
+                    if !none || self.lock().off.is_empty() {
+                        dark = None;
+                        continue;
+                    }
+                    // The others were unplugged, or the lid was closed.
+                    let (since, tries) = dark.get_or_insert((Instant::now(), 0));
+                    if since.elapsed() >= self.config.rescue && *tries < RESCUES {
+                        log::warn!("no display is left, turning on the others");
+                        *tries += 1;
+                        *since = Instant::now();
+                        self.turn_all_on(&mut backend);
+                        due.push(Instant::now());
+                    }
+                    if *tries < RESCUES {
+                        due.push(Instant::now() + self.config.rescue);
+                    }
                 }
                 Err(e) => {
                     failures += 1;
@@ -528,16 +697,130 @@ impl Inner {
         }
     }
 
+    fn name_keys(&self, found: &mut [Found]) {
+        let mut s = self.lock();
+        let State { off, known, .. } = &mut *s;
+        let absent = |o: &&Off| !found.iter().any(|f| f.handle == o.handle);
+        let reserved: Vec<String> = off.iter().filter(absent).map(|o| o.key.clone()).collect();
+        assign_keys(found, known, &reserved);
+    }
+
+    // ---- turning displays off and on --------------------------------------
+
+    fn turn_off(&self, backend: &mut impl Backend, key: &str) {
+        let handle = {
+            let mut s = self.lock();
+            // The list may still hold one that was turned off a moment ago.
+            let dark = |d: &&Display| s.off.iter().any(|o| o.handle == d.handle && o.back.is_none());
+            let alone = s.displays.iter().filter(|d| !dark(d)).count() < 2;
+            let Some(d) = s.display(key) else { return };
+            if alone {
+                d.note = Some(LAST_ONE.into());
+                return;
+            }
+            let off = Off {
+                key: d.key.clone(),
+                handle: d.handle.clone(),
+                name: d.name.clone(),
+                kind: d.kind,
+                bounds: d.bounds,
+                method: d.method,
+                note: None,
+                back: Some(Instant::now()),
+            };
+            let handle = off.handle.clone();
+            s.settings.off.insert(handle.clone(), off.name.clone());
+            s.off.retain(|o| o.handle != handle);
+            s.off.push(off);
+            handle
+        };
+        // On disk before it happens, in case Halflight doesn't live to undo it.
+        self.save();
+        let result = backend.turn_off(&handle);
+        // Perhaps it did go off, only too late. Don't leave it at that.
+        let undone = result.is_err() && backend.turn_on(&handle).is_ok();
+        let mut s = self.lock();
+        match result {
+            Ok(()) => {
+                if let Some(o) = s.off.iter_mut().find(|o| o.handle == handle) {
+                    o.back = None;
+                }
+            }
+            Err(e) => {
+                log::warn!("{key}: cannot turn it off: {e}");
+                if undone {
+                    s.forget_off(&handle);
+                }
+                if let Some(d) = s.display(key) {
+                    d.note = Some(STAYED_ON.into());
+                }
+                drop(s);
+                self.save_soon();
+            }
+        }
+    }
+
+    fn turn_on(&self, backend: &mut impl Backend, key: &str) {
+        let Some(handle) = self.lock().off.iter().find(|o| o.key == key).map(|o| o.handle.clone()) else { return };
+        let result = backend.turn_on(&handle);
+        let mut s = self.lock();
+        match result {
+            Ok(()) => s.forget_off(&handle),
+            Err(e) => {
+                log::warn!("{key}: cannot turn it on: {e}");
+                if let Some(o) = s.off.iter_mut().find(|o| o.handle == handle) {
+                    o.note = Some(STAYED_OFF.into());
+                }
+            }
+        }
+        drop(s);
+        self.save_soon();
+    }
+
+    fn turn_all_on(&self, backend: &mut impl Backend) {
+        let keys: Vec<String> = self.lock().off.iter().map(|o| o.key.clone()).collect();
+        for key in keys {
+            self.turn_on(backend, &key);
+        }
+    }
+
+    /// Displays that were off when Halflight last stopped without a goodbye.
+    fn turn_on_leftovers(&self, backend: &mut impl Backend) {
+        let left = std::mem::take(&mut self.lock().settings.off);
+        if left.is_empty() {
+            return;
+        }
+        for (handle, name) in left {
+            // It may be long gone, or the system turned it on by itself.
+            let result = backend.turn_on(&handle);
+            log::info!("{name} was left off, turning it on: {result:?}");
+        }
+        self.save_soon();
+    }
+
     fn adopt(self: &Arc<Self>, found: Vec<Found>) {
         let mut started = Vec::new();
         {
             let mut s = self.lock();
+            let settled = self.config.rescue * 4;
+            let mut returned = Vec::new();
+            for o in &mut s.off {
+                if found.iter().any(|f| f.handle == o.handle) {
+                    o.back.get_or_insert_with(Instant::now);
+                } else if o.back.take().is_some_and(|since| since.elapsed() > settled) {
+                    returned.push(o.handle.clone()); // was on for a while, and is now unplugged
+                }
+            }
+            for handle in returned {
+                s.forget_off(&handle);
+            }
             let mut old = std::mem::take(&mut s.displays);
             for f in found {
                 let known = old.iter().position(|d| d.key == f.key).map(|i| old.remove(i));
                 let is_new = known.is_none();
                 let mut d = known.unwrap_or_else(|| Display {
                     key: f.key.clone(),
+                    handle: String::new(),
                     name: String::new(),
                     kind: f.kind,
                     bounds: None,
@@ -550,6 +833,7 @@ impl Inner {
                     rest_until: None,
                     worker: Arc::default(),
                 });
+                d.handle = f.handle;
                 d.name = f.name;
                 d.bounds = f.bounds;
                 d.method = f.method;

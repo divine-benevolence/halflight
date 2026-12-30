@@ -79,8 +79,10 @@ function control(el, { toValue, draw, send }) {
 
 function pane(key) {
   if (!panes.has(key)) {
-    const el = clone("pane-template");
-    const p = { el, level: 0 };
+    const slot = clone("pane-template");
+    const [el, power] = slot.children;
+    const p = { slot, el, power, level: 0 };
+    power.addEventListener("click", () => switchPower(key));
     panes.set(key, p);
     p.control = control(el, {
       toValue: (e) => {
@@ -135,7 +137,7 @@ const all = control($("all"), {
 
 // ---- the displays --------------------------------------------------------
 
-const lit = (d) => d.status !== "unsupported" && d.level !== null;
+const lit = (d) => d.status !== "unsupported" && d.status !== "off" && d.level !== null;
 
 /** Displays in rows, top to bottom, as they stand on the desk; three fit side by side. */
 function rowsOf(displays) {
@@ -157,25 +159,34 @@ function rowsOf(displays) {
 }
 
 function drawDisplays() {
-  const { displays } = state;
+  const { displays, can_switch } = state;
   const rows = rowsOf(displays);
+  // The last one can't be turned off, so it has no button for that.
+  const others = displays.filter((d) => d.status !== "off" && !d.switching).length > 1;
   const nodes = rows.flatMap((r) => r.items).map(({ d }) => {
-    const { el, control } = pane(d.key);
+    const { slot, el, power, control } = pane(d.key);
+    const off = d.status === "off";
+    slot.classList.toggle("off", off);
+    power.hidden = !can_switch || !(off || others || d.switching);
+    power.setAttribute("aria-disabled", d.switching);
+    power.title = d.switching ? "One moment…" : off ? "Turn on" : "Turn off";
+    power.setAttribute("aria-label", `${power.title}: ${d.name}`);
     el.setAttribute("aria-disabled", !lit(d));
-    el.setAttribute("aria-label", d.name);
+    el.setAttribute("aria-label", off ? `${d.name}, off` : d.name);
     el.setAttribute("aria-orientation", painted() ? "vertical" : "horizontal");
     for (const n of el.querySelectorAll(".name")) {
-      n.textContent = d.name;
+      n.textContent = off && !painted() ? `${d.name}, off` : d.name;
       n.title = d.name;
     }
     for (const b of el.querySelectorAll("b")) b.hidden = !lit(d);
     if (lit(d)) control.show(d.level);
-    return el;
+    return slot;
   });
   // Replacing nodes would end a drag, so only touch the list when it changed.
   const box = $("panes");
   if (nodes.length !== box.children.length || nodes.some((n, i) => box.children[i] !== n)) box.replaceChildren(...nodes);
   for (const key of panes.keys()) if (!displays.some((d) => d.key === key)) panes.delete(key);
+  if (warned && !(others && displays.some((d) => d.key === warned && d.status !== "off"))) closeWarning();
 
   drawCaption();
   const several = displays.filter(lit);
@@ -224,7 +235,7 @@ function buildHouse(rows) {
     for (const item of items) {
       const top = y + 18 + tall - item.h;
       windows.push({ ...item, x, y: top });
-      place(panes.get(item.d.key).el, { x, y: top, w: item.w, h: item.h });
+      place(panes.get(item.d.key).slot, { x, y: top, w: item.w, h: item.h });
       x += item.w + gap;
     }
     y += tall + 54;
@@ -250,9 +261,62 @@ function buildHouse(rows) {
     windows.map(({ d, x, y, w, h }) => ({
       key: d.key, x, y, w, h,
       level: lit(d) ? levelNow(d) / 100 : 0,
-      kind: d.status === "unsupported" ? "shut" : d.status === "connecting" ? "waiting" : "open",
+      kind: d.status === "unsupported" || d.status === "off" ? "shut" : d.status === "connecting" ? "waiting" : "open",
     })),
   );
+}
+
+// ---- turning a display off and on ----------------------------------------
+
+/** The display whose warning is open, by key. */
+let warned = null;
+
+function switchPower(key) {
+  const d = state.displays.find((d) => d.key === key);
+  if (!d || d.switching) return;
+  const reopened = warned === key;
+  closeWarning();
+  if (d.status === "off") invoke("set_power", { key, on: true });
+  else if (state.off_explained) invoke("set_power", { key, on: false });
+  else if (!reopened) warn(d);
+}
+
+/** What can happen, told once: any answer counts as having read it. */
+function warn(d) {
+  const box = clone("warning-template");
+  const { power } = panes.get(d.key);
+  box.querySelector("strong").textContent = `Turn off ${d.name}?`;
+  const answer = (off) => {
+    closeWarning();
+    state.off_explained = true;
+    patch({ off_explained: true });
+    if (off) invoke("set_power", { key: d.key, on: false });
+    else power.focus();
+  };
+  box.querySelector("#warning-no").addEventListener("click", () => answer(false));
+  box.querySelector("#warning-yes").addEventListener("click", () => answer(true));
+  warned = d.key;
+  $("home").append(box);
+
+  // Below the button, or above it where there is no room.
+  const [home, at] = [$("home").getBoundingClientRect(), power.getBoundingClientRect()];
+  const middle = home.right - (at.left + at.right) / 2;
+  const right = clamp(middle - 24, 10, WIDTH - 10 - box.offsetWidth);
+  box.style.right = `${right}px`;
+  box.style.setProperty("--tail", `${middle - right - 9}px`);
+  const above = at.bottom - home.top + 10 + box.offsetHeight > home.height && at.top - home.top > box.offsetHeight + 10;
+  box.classList.toggle("above", above);
+  const top = above ? at.top - home.top - 10 - box.offsetHeight : at.bottom - home.top + 10;
+  box.style.top = `${top}px`;
+  // With few displays the panel is shorter than the warning.
+  $("home").style.minHeight = above ? "" : `${top + box.offsetHeight + 10}px`;
+  box.querySelector("#warning-no").focus();
+}
+
+function closeWarning() {
+  $("warning")?.remove();
+  $("home").style.minHeight = "";
+  warned = null;
 }
 
 let pointed = null;
@@ -459,8 +523,63 @@ function range(input, send) {
 const showDay = range($("day-level"), (day) => patch({ day }));
 const showNight = range($("night-level"), (night) => patch({ night }));
 
+// ---- colours -------------------------------------------------------------
+
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** Black or white, whichever reads better on a colour. */
+function inkOn(hex) {
+  const [r, g, b] = channels(hex).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (light + 0.05) / 0.056 > 1.05 / (light + 0.05) ? "#111" : "#fff";
+}
+
+/** Bright and strong, like the ready-made ones. */
+function hexOf(hue) {
+  const channel = (n) => {
+    const k = (n + hue / 30) % 12;
+    return Math.round(255 * (0.63 - 0.35 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
+function hueOf(hex) {
+  const [r, g, b] = channels(hex);
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  if (max === min) return 0;
+  const turn = max === r ? (g - b) / (max - min) : max === g ? 2 + (b - r) / (max - min) : 4 + (r - g) / (max - min);
+  return Math.round((turn * 60 + 360) % 360);
+}
+
+function paintBars(hex) {
+  const root = document.documentElement.style;
+  root.setProperty("--bars", hex);
+  root.setProperty("--on-bars", inkOn(hex));
+  for (const i of document.querySelectorAll("#colors [type=radio]")) i.checked = i.value === hex;
+}
+
+const hue = $("hue").querySelector("input");
+let hueQuietUntil = 0;
+hue.addEventListener("input", () => {
+  hueQuietUntil = performance.now() + 900;
+  const color = hexOf(Number(hue.value));
+  paintBars(color);
+  patch({ color });
+});
+for (const i of document.querySelectorAll("#colors [type=radio]")) {
+  i.nextElementSibling.style.background = i.value;
+  i.addEventListener("change", () => patch({ color: i.value }));
+}
+$("icons").addEventListener("change", (e) => patch({ icon: e.target.value }));
+if (document.documentElement.dataset.os === "windows") $("icons").firstElementChild.textContent = "Icon in the tray";
+
 function drawSettings() {
-  const { auto, restore, style } = state;
+  const { auto, restore, style, color, icon } = state;
+  document.querySelector(`#icons [value="${icon}"]`).checked = true;
+  if (performance.now() >= hueQuietUntil) {
+    paintBars(color);
+    hue.value = hueOf(color);
+  }
   document.querySelector(`#styles [value="${style}"]`).checked = true;
   $("change-place").textContent = auto.place ?? "Choose";
   $("use-weather").checked = auto.use_weather;
@@ -470,6 +589,7 @@ function drawSettings() {
 }
 
 function view(settings) {
+  closeWarning();
   $("home").hidden = settings;
   $("settings").hidden = !settings;
   $("settings-place").replaceChildren();
@@ -504,7 +624,8 @@ $("login").addEventListener("change", async (e) => {
 });
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if ($("settings").hidden) invoke("hide");
+  if (warned) closeWarning();
+  else if ($("settings").hidden) invoke("hide");
   else view(false);
 });
 addEventListener("contextmenu", (e) => e.preventDefault());
@@ -519,6 +640,7 @@ function draw(next) {
   drawDisplays();
   drawSettings();
   if (restyled) {
+    closeWarning();
     for (const d of state.displays) if (lit(d)) light(d.key, levelNow(d));
     curtain();
   }

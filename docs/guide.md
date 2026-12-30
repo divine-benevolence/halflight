@@ -6,11 +6,12 @@ From nothing installed to brightness that follows the sky. The first four steps 
 2. [Open it for the first time](#2-open-it-for-the-first-time)
 3. [Find the icon](#3-find-the-icon)
 4. [Set the brightness](#4-set-the-brightness)
-5. [Have it open every day](#5-have-it-open-every-day)
-6. [Let it follow the sky](#6-let-it-follow-the-sky)
-7. [Choose a style](#7-choose-a-style)
-8. [If a display doesn't respond](#8-if-a-display-doesnt-respond)
-9. [Update or remove it](#9-update-or-remove-it)
+5. [Turn a display off](#5-turn-a-display-off)
+6. [Have it open every day](#6-have-it-open-every-day)
+7. [Let it follow the sky](#7-let-it-follow-the-sky)
+8. [Make it yours](#8-make-it-yours)
+9. [If a display doesn't respond](#9-if-a-display-doesnt-respond)
+10. [Update or remove it](#10-update-or-remove-it)
 
 ## 1. Install it
 
@@ -63,12 +64,30 @@ Halflight remembers each display. Unplug it, plug it in again, and it returns to
 
 <br clear="right">
 
-## 5. Have it open every day
+## 5. Turn a display off
+
+<img src="guide/turn-off.png" width="300" align="right" alt="The third of three displays is off: it has no bar, only its name and a button to turn it on">
+
+Click the power button next to a bar and that display goes dark. Its windows move to the others. Click the button again to turn it back on.
+
+The first time, Halflight tells you what to expect:
+
+- Some monitors take a while to wake up, or need their power button or their cable to come back.
+- The last display that's on can't be turned off, and the others turn on if you unplug it.
+- Quitting Halflight turns every display on.
+
+Can't see the panel? Right-click the icon and choose **Turn all displays on**.
+
+On a Mac this needs Apple silicon.
+
+<br clear="right">
+
+## 6. Have it open every day
 
 1. Click **Settings** at the bottom of the panel.
 2. Turn on **Open at login**.
 
-## 6. Let it follow the sky
+## 7. Let it follow the sky
 
 <img src="guide/city.png" width="300" align="right" alt="Choosing a city: Sing typed in, Singapore offered below">
 
@@ -93,18 +112,22 @@ That's it. A graph shows the plan for today, with a line at this moment.
 
 <br clear="right">
 
-## 7. Choose a style
+## 8. Make it yours
 
-<img src="guide/settings.png" width="300" align="right" alt="Settings, with the plain and the painted style at the top">
+<img src="guide/settings.png" width="300" align="right" alt="Settings, with the styles, the colours and the icons at the top">
 
-Open **Settings** and pick one at the top.
+Open **Settings** and pick a style at the top.
 
-- **Plain:** yellow bars and large numbers.
+- **Plain:** coloured bars and large numbers.
 - **Painted:** a house with a window for each display. Raise a blind to make that display brighter. The lantern on the rope moves them all, and you drag the sky to look ahead.
+
+**The colour of the bars** is yellow until you choose another. Slide along the rainbow for any colour in between. This is for the plain style.
+
+**The icon** next to the clock can be Halflight's own, a sun, a moon, a bulb, a half-filled circle or a display.
 
 <br clear="right">
 
-## 8. If a display doesn't respond
+## 9. If a display doesn't respond
 
 <img src="guide/no-control.png" width="300" align="right" alt="A display without a bar, and a note that says what to try">
 
@@ -122,7 +145,7 @@ Still nothing? [Open an issue](https://github.com/divine-benevolence/halflight/i
 
 <br clear="right">
 
-## 9. Update or remove it
+## 10. Update or remove it
 
 | You installed it with | Update | Remove |
 | --- | --- | --- |

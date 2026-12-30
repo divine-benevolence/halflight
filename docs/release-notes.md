@@ -1,8 +1,12 @@
 Brightness for every display, in the menu bar on a Mac and in the tray on Windows.
 
-**Fixed in 0.1.2**
+**New in 0.2.0**
 
-- On a Mac with a Retina screen and an ordinary monitor, the panel opened at half its size and was cut off.
+- **Turn a display off and on** with the button next to its bar. The last one always stays on, and all of them come back when you quit Halflight. On a Mac this needs Apple silicon.
+- **Choose the icon** in the menu bar or tray: Halflight's own, a sun, a moon, a bulb, a half-filled circle or a display.
+- **Choose the colour** of the bars.
+
+Turning displays off is new and has been tested with simulated displays only. If a monitor doesn't come back, unplug its cable and plug it in again, and please tell us its model.
 
 **Download**
 

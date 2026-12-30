@@ -5,9 +5,11 @@ mod place;
 
 use halflight_core::engine::{Config, Engine, Patch, Snapshot};
 use halflight_core::sim::Sim;
+use halflight_core::store::Icon;
 use halflight_core::weather::Hit;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -46,8 +48,19 @@ fn set_all(engine: State<Engine>, level: u8) {
 }
 
 #[tauri::command]
-fn update(engine: State<Engine>, patch: Patch) {
+fn set_power(engine: State<Engine>, key: String, on: bool) {
+    engine.set_power(&key, on);
+}
+
+#[tauri::command]
+fn update(app: AppHandle, engine: State<Engine>, patch: Patch) {
+    let icon = patch.icon;
     engine.update(patch);
+    if let (Some(icon), Some(tray)) = (icon, app.tray_by_id("tray")) {
+        if let Err(e) = tray.set_icon_templated(Some(tray_image(icon))) {
+            log::error!("cannot change the icon: {e}");
+        }
+    }
 }
 
 #[tauri::command]
@@ -217,29 +230,48 @@ fn build_panel(app: &AppHandle, simulated: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A template image follows the menu bar's colour. The taskbar has no such
+/// thing, so Windows gets pictures that read on both light and dark.
+fn tray_image(icon: Icon) -> Image<'static> {
+    macro_rules! either {
+        ($mac:literal, $windows:literal) => {
+            if cfg!(target_os = "macos") {
+                tauri::include_image!($mac)
+            } else {
+                tauri::include_image!($windows)
+            }
+        };
+    }
+    match icon {
+        Icon::Halflight => either!("icons/tray/halflight-template.png", "icons/tray/halflight-color.png"),
+        Icon::Sun => either!("icons/tray/sun-template.png", "icons/tray/sun-color.png"),
+        Icon::Moon => either!("icons/tray/moon-template.png", "icons/tray/moon-color.png"),
+        Icon::Bulb => either!("icons/tray/bulb-template.png", "icons/tray/bulb-color.png"),
+        Icon::Contrast => either!("icons/tray/contrast-template.png", "icons/tray/contrast-color.png"),
+        Icon::Display => either!("icons/tray/display-template.png", "icons/tray/display-color.png"),
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "open", "Open Halflight", true, None::<&str>)?,
             &MenuItem::with_id(app, "rescan", "Look for displays again", true, None::<&str>)?,
+            &MenuItem::with_id(app, "all-on", "Turn all displays on", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", "Quit Halflight", true, None::<&str>)?,
         ],
     )?;
-    let tray = TrayIconBuilder::with_id("tray");
-    // A template image follows the menu bar's colour; the taskbar has no such
-    // thing, so Windows gets one that reads on both light and dark.
-    #[cfg(target_os = "macos")]
-    let tray = tray.icon_templated(tauri::include_image!("icons/tray-template.png"));
-    #[cfg(not(target_os = "macos"))]
-    let tray = tray.icon(tauri::include_image!("icons/tray-color.png"));
-    tray.tooltip("Halflight")
+    TrayIconBuilder::with_id("tray")
+        .icon_templated(tray_image(app.state::<Engine>().snapshot().icon))
+        .tooltip("Halflight")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => present(app),
             "rescan" => app.state::<Engine>().rescan(),
+            "all-on" => app.state::<Engine>().all_on(),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -279,6 +311,7 @@ fn main() {
             state,
             set_level,
             set_all,
+            set_power,
             update,
             reset_trims,
             rescan,
@@ -301,7 +334,7 @@ fn main() {
             let engine = if simulated {
                 Engine::start(config, Sim::demo(), notify)
             } else {
-                Engine::start(config, halflight_platform::Native, notify)
+                Engine::start(config, halflight_platform::Native::default(), notify)
             };
             app.manage(engine.clone());
             halflight_platform::watch(move || engine.displays_changed());
@@ -319,7 +352,7 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             if let Some(engine) = app.try_state::<Engine>() {
-                engine.flush();
+                engine.stop();
             }
         }
     });

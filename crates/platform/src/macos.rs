@@ -1,7 +1,10 @@
 //! macOS: the system's own brightness call for built-in and Apple displays,
 //! DDC/CI for everything else on Apple silicon.
 //!
-//! There is no public API for either, so the functions are looked up at run
+//! Displays are turned off by taking them out of the desktop, like the switch
+//! for it in other display tools. They then get no signal and go to sleep.
+//!
+//! There is no public API for any of this, so the functions are looked up at run
 //! time: if Apple removes one, that kind of display reports "no control"
 //! instead of the app failing to start.
 
@@ -11,12 +14,14 @@ use core_foundation::string::{CFString, CFStringRef};
 use halflight_core::ddc;
 use halflight_core::edid::{display_key, vendor_letters};
 use halflight_core::panel::{Backend, Bounds, Found, Kind, Panel, PanelError, Raw, Result};
+use std::collections::HashSet;
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::OnceLock;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type DisplayId = u32;
+type ConfigRef = *mut c_void;
 type IoObject = u32;
 
 /// CGRect: origin, then size.
@@ -36,6 +41,13 @@ extern "C" {
     fn CGDisplayVendorNumber(id: DisplayId) -> u32;
     fn CGDisplayModelNumber(id: DisplayId) -> u32;
     fn CGDisplaySerialNumber(id: DisplayId) -> u32;
+    fn CGDisplayIsActive(id: DisplayId) -> u32;
+    fn CGDisplayIsInMirrorSet(id: DisplayId) -> u32;
+    fn CGDisplayMirrorsDisplay(id: DisplayId) -> DisplayId;
+    fn CGBeginDisplayConfiguration(config: *mut ConfigRef) -> i32;
+    fn CGConfigureDisplayMirrorOfDisplay(config: ConfigRef, id: DisplayId, master: DisplayId) -> i32;
+    fn CGCancelDisplayConfiguration(config: ConfigRef) -> i32;
+    fn CGCompleteDisplayConfiguration(config: ConfigRef, option: u32) -> i32;
     fn CGDisplayRegisterReconfigurationCallback(
         callback: extern "C" fn(DisplayId, u32, *mut c_void),
         user: *mut c_void,
@@ -79,7 +91,10 @@ struct DisplayServices {
     set: unsafe extern "C" fn(DisplayId, f32) -> i32,
 }
 
+type EnableDisplay = unsafe extern "C" fn(ConfigRef, DisplayId, bool) -> i32;
+
 struct Private {
+    enable: Option<EnableDisplay>,
     info: Option<unsafe extern "C" fn(DisplayId) -> CFDictionaryRef>,
     av: Option<AvService>,
     services: Option<DisplayServices>,
@@ -119,14 +134,21 @@ fn private() -> &'static Private {
                 set: symbol(c"DisplayServicesSetBrightness")?,
             })
         };
-        Private { info: symbol(c"CoreDisplay_DisplayCreateInfoDictionary"), av: av(), services: services() }
+        Private {
+            enable: symbol(c"CGSConfigureDisplayEnabled").or_else(|| symbol(c"SLSConfigureDisplayEnabled")),
+            info: symbol(c"CoreDisplay_DisplayCreateInfoDictionary"),
+            av: av(),
+            services: services(),
+        }
     })
 }
 
 // ---- listing --------------------------------------------------------------
 
 #[derive(Default)]
-pub struct Native;
+pub struct Native {
+    off: HashSet<DisplayId>,
+}
 
 struct Screen {
     id: DisplayId,
@@ -137,16 +159,20 @@ struct Screen {
     location: Option<String>,
 }
 
-fn screens() -> Result<Vec<Screen>> {
+fn online() -> Result<Vec<DisplayId>> {
     let mut ids = [0; 32];
     let mut count = 0;
     let status = unsafe { CGGetOnlineDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
     if status != 0 {
         return Err(PanelError::new(format!("CoreGraphics error {status}")));
     }
-    Ok(ids[..count as usize]
-        .iter()
-        .map(|&id| {
+    Ok(ids[..count as usize].to_vec())
+}
+
+fn screens() -> Result<Vec<Screen>> {
+    Ok(online()?
+        .into_iter()
+        .map(|id| {
             let info: Option<CFDictionary<CFString, CFType>> = private().info.and_then(|f| unsafe {
                 let dict = f(id);
                 (!dict.is_null()).then(|| CFDictionary::wrap_under_create_rule(dict))
@@ -176,7 +202,9 @@ fn product_name(info: &CFDictionary<CFString, CFType>) -> Option<String> {
 
 impl Backend for Native {
     fn enumerate(&mut self) -> Result<Vec<Found>> {
-        let screens = screens()?;
+        let mut screens = screens()?;
+        // Some versions of macOS go on listing a display that is turned off.
+        screens.retain(|s| !self.off.contains(&s.id) || shows_something(s.id));
         let externals = screens.iter().filter(|s| !s.built_in).count();
         let links = if externals > 0 { external_links() } else { Vec::new() };
         Ok(screens
@@ -194,6 +222,7 @@ impl Backend for Native {
                         s.name.unwrap_or_else(|| "Display".into())
                     },
                     kind: if s.built_in { Kind::BuiltIn } else { Kind::External },
+                    handle: s.id.to_string(),
                     bounds: Some(Bounds { x: r.x, y: r.y, w: r.w, h: r.h }),
                     method,
                     panel,
@@ -201,6 +230,84 @@ impl Backend for Native {
             })
             .collect())
     }
+
+    /// On Intel Macs the same call is known to cause trouble.
+    fn can_switch(&self) -> bool {
+        cfg!(target_arch = "aarch64") && private().enable.is_some()
+    }
+
+    fn turn_off(&mut self, handle: &str) -> Result<()> {
+        let id = display_id(handle)?;
+        let online = online()?;
+        if !online.iter().any(|&d| d != id && shows_something(d)) {
+            return Err(PanelError::new("no other display is on"));
+        }
+        configure(|config| {
+            for &d in &online {
+                let master = unsafe { CGDisplayMirrorsDisplay(d) };
+                if master != 0 && (d == id || master == id) {
+                    succeeded(unsafe { CGConfigureDisplayMirrorOfDisplay(config, d, 0) })?;
+                }
+            }
+            enable(config, id, false)
+        })?;
+        wait_until(Duration::from_secs(5), || !shows_something(id))?;
+        self.off.insert(id);
+        Ok(())
+    }
+
+    fn turn_on(&mut self, handle: &str) -> Result<()> {
+        let id = display_id(handle)?;
+        if !shows_something(id) {
+            configure(|config| enable(config, id, true))?;
+            wait_until(Duration::from_secs(8), || shows_something(id))?;
+        }
+        self.off.remove(&id);
+        Ok(())
+    }
+}
+
+// ---- turning displays off and on ------------------------------------------
+
+fn display_id(handle: &str) -> Result<DisplayId> {
+    handle.parse().map_err(|_| PanelError::new("not a display"))
+}
+
+/// Part of the desktop, or a mirror of a display that is.
+fn shows_something(id: DisplayId) -> bool {
+    unsafe { CGDisplayIsActive(id) != 0 || CGDisplayIsInMirrorSet(id) != 0 }
+}
+
+fn succeeded(status: i32) -> Result<()> {
+    (status == 0).then_some(()).ok_or_else(|| PanelError::new(format!("CoreGraphics error {status}")))
+}
+
+fn enable(config: ConfigRef, id: DisplayId, on: bool) -> Result<()> {
+    let enable = private().enable.ok_or_else(|| PanelError::new("this version of macOS doesn't allow it"))?;
+    succeeded(unsafe { enable(config, id, on) })
+}
+
+fn configure(change: impl FnOnce(ConfigRef) -> Result<()>) -> Result<()> {
+    // Forgotten when the user logs out, so a restart always brings all back.
+    const FOR_SESSION: u32 = 1;
+    let mut config = std::ptr::null_mut();
+    succeeded(unsafe { CGBeginDisplayConfiguration(&mut config) })?;
+    if let Err(e) = change(config) {
+        unsafe { CGCancelDisplayConfiguration(config) };
+        return Err(e);
+    }
+    succeeded(unsafe { CGCompleteDisplayConfiguration(config, FOR_SESSION) })
+}
+
+fn wait_until(limit: Duration, done: impl Fn() -> bool) -> Result<()> {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() > limit {
+            return Err(PanelError::new("macOS accepted it, but nothing happened"));
+        }
+        sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 type Control = std::result::Result<Box<dyn Panel>, String>;
@@ -457,14 +564,27 @@ mod tests {
         assert!(p.info.is_some(), "CoreDisplay info");
         assert!(p.av.is_some(), "IOAVService");
         assert!(p.services.is_some(), "DisplayServices");
+        assert!(p.enable.is_some(), "turning displays off");
     }
 
     #[test]
     fn listing_works_on_this_machine() {
-        for d in Native.enumerate().unwrap() {
+        for d in Native::default().enumerate().unwrap() {
             println!("{} | {} | {} | {:?}", d.key, d.name, d.method, d.panel.as_ref().err());
             assert!(!d.key.is_empty());
         }
         println!("external links: {}", external_links().len());
+    }
+
+    #[test]
+    fn what_is_on_can_be_turned_on_and_the_only_one_not_off() {
+        let mut native = Native::default();
+        let all = native.enumerate().unwrap();
+        for d in &all {
+            native.turn_on(&d.handle).unwrap();
+        }
+        if let [only] = &all[..] {
+            assert!(native.turn_off(&only.handle).is_err());
+        }
     }
 }

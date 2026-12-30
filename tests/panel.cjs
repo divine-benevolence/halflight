@@ -13,10 +13,10 @@ const sun = Array.from({ length: 97 }, (_, q) => 60 * Math.sin(((q / 4 - 7) / 12
 const levels = sun.map((e) => Math.round(25 + 60 * Math.max(0, Math.min(1, (e + 6) / 30))));
 const display = (key, x, level, more) => ({
   key, name: `Monitor ${key}`, kind: "external", bounds: { x, y: 0, w: 2560, h: 1440 },
-  status: "ready", level, note: null, trim: 0, ...more,
+  status: "ready", level, note: null, trim: 0, switching: false, ...more,
 });
 const world = (style, displays) => ({
-  scanned: true, restore: true, style, displays,
+  scanned: true, restore: true, style, displays, icon: "halflight", color: "#ffd60a", can_switch: true, off_explained: false,
   auto: {
     on: true, use_weather: true, day: 85, night: 25, place: "Singapore", level: 64, sky: "Rain", sky_failed: false,
     today: { levels, sun, sky: sun.map(() => ({ cloud: 30, code: 2, label: "Partly cloudy" })), now: 0.5, sunrise: "07:00", sunset: "19:00" },
@@ -209,6 +209,69 @@ async function main() {
     check(t("choosing a style"), (await page.evaluate(() => last("update"))).patch.style === other(style));
     await page.keyboard.press("Escape");
     check(t("Escape leaves the settings"), await page.locator("#home").isVisible());
+
+    // Turning displays off and on: explained once, then done at once.
+    {
+      const page = await open(world(style, three()));
+      const power = (name) => page.locator(".slot", { has: page.locator(`.pane[aria-label^="Monitor ${name}"]`) }).locator(".power");
+      const asked = () => page.evaluate(() => last("set_power"));
+      const inside = async () => {
+        await page.waitForTimeout(100);
+        const [p, w] = [await page.locator("#panel").boundingBox(), await page.locator("#warning").boundingBox()];
+        return w.x >= p.x && w.y >= p.y && w.x + w.width <= p.x + p.width && w.y + w.height <= p.y + p.height;
+      };
+      await power("A").click();
+      check(t("the risks are explained first"), (await page.locator("#warning").count()) === 1 && !(await asked()));
+      check(t("the warning fits on the panel"), await inside());
+      await page.keyboard.press("Escape");
+      await power("C").click();
+      check(t("also for the last display"), (await page.locator("#warning strong").textContent()).includes("Monitor C") && (await inside()));
+      await page.keyboard.press("Escape");
+      check(t("Escape closes only the warning"), !(await page.locator("#warning").count()) && !(await page.evaluate(() => count("hide"))));
+      await power("C").click();
+      await page.click("#warning-yes");
+      check(t("then it turns off"), JSON.stringify(await asked()) === '{"key":"C","on":false}');
+      check(t("and that was the only warning"), (await page.evaluate(() => last("update"))).patch.off_explained === true);
+
+      const dark = world(style, [...three().slice(0, 2), display("C", 5120, null, { status: "off" })]);
+      dark.off_explained = true;
+      await page.evaluate((s) => push(s), dark);
+      check(t("a display that is off stays listed"), (await page.locator('.pane[aria-label="Monitor C, off"]').count()) === 1);
+      await power("C").click();
+      check(t("and can be turned on"), JSON.stringify(await asked()) === '{"key":"C","on":true}');
+      await power("B").click();
+      check(t("no second warning"), !(await page.locator("#warning").count()) && (await asked()).key === "B");
+      dark.displays[1] = display("B", 2560, null, { status: "off" });
+      await page.evaluate((s) => push(s), dark);
+      check(t("the last one has no button"), !(await power("A").isVisible()) && (await power("B").isVisible()));
+      await page.evaluate((s) => push(s), { ...world(style, three()), can_switch: false });
+      check(t("no buttons where it isn't possible"), !(await page.locator(".power:visible").count()));
+      await page.close();
+    }
+
+    // Icon and colour.
+    {
+      const page = await open(world(style, three()));
+      await page.click("#open-settings");
+      await page.click('#icons label:has([value="moon"])');
+      check(t("choosing an icon"), (await page.evaluate(() => last("update"))).patch.icon === "moon");
+      if (style === "plain") {
+        await page.click('#colors label:has([value="#4da3ff"])');
+        check(t("choosing a colour"), (await page.evaluate(() => last("update"))).patch.color === "#4da3ff");
+        await page.locator("#hue input").fill("240");
+        check(t("any other colour"), /^#[0-9a-f]{6}$/.test((await page.evaluate(() => last("update"))).patch.color));
+        await page.waitForTimeout(950);
+        const bar = () => page.evaluate(() => {
+          const s = getComputedStyle(document.querySelector(".face.under"));
+          return [s.backgroundColor, s.color].join(" ");
+        });
+        await page.evaluate((s) => push(s), { ...world(style, three()), color: "#4da3ff" });
+        check(t("the bars take the colour"), (await bar()) === "rgb(77, 163, 255) rgb(17, 17, 17)", await bar());
+        await page.evaluate((s) => push(s), { ...world(style, three()), color: "#1a1a80" });
+        check(t("and stay readable when it is dark"), (await bar()).endsWith("rgb(255, 255, 255)"), await bar());
+      }
+      await page.close();
+    }
 
     const nowhere = structuredClone(state);
     Object.assign(nowhere.auto, { place: null, level: null, today: null });

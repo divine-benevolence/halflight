@@ -16,6 +16,7 @@
   - [Option 1: Download a file](#option-1-download-a-file)
   - [Option 2: Use the command line](#option-2-use-the-command-line)
 - [If a display can't be controlled](#if-a-display-cant-be-controlled)
+- [Turning displays off](#turning-displays-off)
 - [Privacy](#privacy)
 - [How it works](#how-it-works)
 - [Develop](#develop)
@@ -34,8 +35,10 @@ Drag a bar and that display gets brighter. For something with more weather in it
 - **It moves the real backlight.** Halflight never puts a dark layer over the picture. If a display can't be controlled, it says so and tells you why.
 - **It finds displays quickly.** A display is listed as soon as the system knows about it, and is asked again for a few seconds if it is still waking up.
 - **It stays responsive.** Each display is driven separately, so a slow one never holds up the others.
+- **It turns displays off.** Not using a monitor right now? The button next to its bar switches it off, and on again.
 - **It remembers.** Plug a monitor back in and it returns to the level you last chose.
 - **It can follow the sky**, if you want. Pick your city and brightness follows its sun and clouds, and so does the sky in the painted style. Change one display and it keeps the difference from then on. Drag the graph, or the painted sky, to see how the rest of the day will go.
+- **It looks how you like.** Pick the colour of the bars and the icon in the menu bar: Halflight's own, a sun, a moon, a bulb and more.
 
 ## Install
 
@@ -85,7 +88,7 @@ There are two ways, and both give you the same app. The [step-by-step guide](doc
 2. Open Halflight. macOS blocks it the first time, because Apple hasn't checked this app.
 3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
 
-Look for the half-filled square in the menu bar.
+Look for the half-filled square in the menu bar. You can choose another icon in Settings.
 
 **On Windows**
 
@@ -171,6 +174,20 @@ Still stuck? Run the doctor and [open an issue](https://github.com/divine-benevo
 cargo run --release -p halflight-platform --bin halflight-doctor
 ```
 
+## Turning displays off
+
+The button next to a bar takes that display off the desktop. It gets no signal and goes to sleep, as if you had unplugged it, and its windows move to your other displays.
+
+| Good to know | |
+|---|---|
+| You can't end up in the dark | The last display that's on has no off button. If you unplug it or close the lid, the others turn on |
+| It isn't permanent | Displays come back when you quit Halflight, or the next time it starts if it was stopped by force |
+| A monitor doesn't wake up | Some are slow, or need their power button. Unplugging the cable and plugging it in again helps with the rest |
+| You can't see the panel | Right-click the icon and choose **Turn all displays on** |
+| On a Mac | It needs Apple silicon, and uses a function that Apple hasn't documented, so a future macOS could break it |
+
+Halflight doesn't use the monitor's own power command (DDC/CI), because some monitors stop listening once they are asleep and couldn't be woken again.
+
 ## Privacy
 
 Nothing leaves your computer unless you turn on Follow the sky. Then the name you type goes to [Open-Meteo](https://open-meteo.com/) to find your city, and with weather on, its position rounded to about 11 km goes there once an hour.
@@ -180,7 +197,7 @@ Nothing leaves your computer unless you turn on Follow the sky. Then the name yo
 | Where | What |
 |---|---|
 | [`crates/core`](crates/core) | The engine: one thread per display, retries, memory, the daylight model, weather |
-| [`crates/platform`](crates/platform) | Windows (DDC/CI and WMI) and macOS (DDC/CI and the system's own brightness call) |
+| [`crates/platform`](crates/platform) | Windows (DDC/CI and WMI) and macOS (DDC/CI and the system's own brightness call), and turning displays off and on |
 | [`app`](app) | The tray icon and the panel, built with [Tauri](https://tauri.app/). The painting is in [`painted.js`](app/ui/painted.js) |
 
 Detection tends to fail in other tools because they read a monitor's capability list first, which takes seconds and is often malformed. Halflight skips it and asks the one question that matters: what is your brightness?
